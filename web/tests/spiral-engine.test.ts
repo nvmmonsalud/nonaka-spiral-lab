@@ -263,3 +263,33 @@ describe("QUADRANTS geometry", () => {
     }
   });
 });
+
+describe("corrupted cycle safeguards", () => {
+  it("does not repair agent knowledge when no humans are present", () => {
+    const pt = make("agent", "E");
+    pt.corrupted = true;
+    const out = convertParticle(pt, { ...P, humans: 0, hallucinationRisk: 0, feedbackRate: 1, machineTransfer: 0 }, scripted(0, 0.5, 0));
+    expect(pt.corrupted).toBe(true);
+    expect(out.events.some((event) => event.msg.startsWith("Feedback loop:"))).toBe(false);
+  });
+
+  it("does not score or escalate an unrepaired corrupted cycle", () => {
+    const pt = make("human", "I");
+    pt.corrupted = true;
+    const out = convertParticle(pt, { ...P, feedbackRate: 0 }, scripted(0, 0.5, 0.5));
+    expect(pt.corrupted).toBe(true);
+    expect(pt.level).toBe(1);
+    expect(out.cycles).toBe(0);
+    expect(out.score).toBe(0);
+  });
+
+  it("scores a cycle repaired by human feedback", () => {
+    const pt = make("agent", "I");
+    pt.corrupted = true;
+    const out = convertParticle(pt, { ...P, feedbackRate: 1, machineTransfer: 0 }, scripted(0, 0, 0.5));
+    expect(pt.corrupted).toBe(false);
+    expect(pt.level).toBe(2);
+    expect(out.cycles).toBe(1);
+    expect(out.score).toBe(20);
+  });
+});

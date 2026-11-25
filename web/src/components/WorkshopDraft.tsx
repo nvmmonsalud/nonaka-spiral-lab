@@ -1,23 +1,27 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { parseDraft, serializeDraft, type WorkshopDraft as Draft } from "@/lib/workshop/draft";
+import { createDraft, parseDraft, serializeDraft, type WorkshopDraft as Draft } from "@/lib/workshop/draft";
 
-const storageKey = "knowledge-spiral-workshop-draft-v1";
-const emptyDraft: Draft = {
-  version: 1, task: "", conditions: "", observations: "", sources: "", reviewer: "", status: "draft",
-};
+const storageKey = "knowledge-spiral-workshop-draft-v2";
+const legacyKeys = ["knowledge-spiral-workshop-draft-v1", "knowledge-spiral-workshop-v1"] as const;
 const fields = [
-  ["task", "Task / 作業"],
-  ["conditions", "Conditions / 条件"],
-  ["observations", "Observations / 観察"],
-  ["sources", "Sources / 出典"],
-  ["reviewer", "Reviewer / レビュー担当者"],
+  ["task", "Task / 作業"], ["conditions", "Conditions / 条件"],
+  ["observations", "Observations / 観察"], ["cues", "Cues / 判断の手がかり"],
+  ["alternatives", "Alternatives / 代替案"], ["actions", "Actions / 行動"],
+  ["rationale", "Rationale / 理由"], ["exceptions", "Exceptions / 例外"],
+  ["escalation", "Escalation / 相談先"], ["sources", "Sources / 出典"],
+  ["reviewer", "Reviewer / レビュー担当者"], ["reviewDate", "Review date / 確認日"],
+  ["prediction", "Prediction / 予測"], ["observation", "Practice observation / 練習の観察"],
+  ["reflection", "Reflection / 振り返り"], ["followUpDate", "Follow-up date / フォローアップ日"],
+  ["followUpNotes", "Follow-up notes / フォローアップのメモ"],
 ] as const;
+const caseFields = new Set(["task", "conditions", "observations", "cues", "alternatives", "actions", "rationale", "exceptions", "escalation", "sources", "reviewer", "reviewDate"]);
 
 export default function WorkshopDraft() {
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [draft, setDraft] = useState<Draft>(createDraft);
   const [ready, setReady] = useState(false);
+  const [legacyAvailable, setLegacyAvailable] = useState<string[]>([]);
   const [acknowledged, setAcknowledged] = useState(false);
   const [message, setMessage] = useState("Loading local draft / 保存済み下書きを確認中");
   const [error, setError] = useState("");
@@ -30,7 +34,9 @@ export default function WorkshopDraft() {
     void Promise.resolve().then(() => {
       if (!active) return;
       try {
-        const saved = localStorage.getItem(storageKey);
+        const available = legacyKeys.filter((key) => localStorage.getItem(key) !== null);
+        setLegacyAvailable([...available]);
+        const saved = localStorage.getItem(storageKey) ?? (available.length === 1 ? localStorage.getItem(available[0]) : null);
         if (saved !== null) {
           setDraft(parseDraft(saved));
           setMessage("Loaded saved copy. New edits are not saved automatically. / 保存済みデータを復元しました。変更は自動保存されません。");
@@ -48,9 +54,9 @@ export default function WorkshopDraft() {
 
   function edit(field: (typeof fields)[number][0], value: string) {
     revision.current += 1;
-    setDraft({ ...draft, [field]: value, status: "draft" });
+    setDraft({ ...draft, [field]: value, status: caseFields.has(field) ? "draft" : draft.status });
     setError("");
-    setMessage("Unsaved changes; review required after editing. / 未保存の変更があります。編集後は再レビューが必要です。");
+    setMessage("Unsaved changes. Editing a case or review field requires a new review. / 未保存の変更があります。ケースまたはレビューの項目を編集した場合は再レビューが必要です。");
   }
 
   function changeStatus(status: Draft["status"]) {
@@ -61,7 +67,7 @@ export default function WorkshopDraft() {
       setError("");
       setMessage("Review status changed in this tab; save explicitly to keep it. / このタブのレビュー状態を変更しました。保持するには明示的に保存してください。");
     } catch {
-      setError("Review requires a task, a named reviewer and valid draft data (maximum 100,000 JSON characters). / レビュー済みにするには作業名、レビュー担当者名、有効な下書きが必要です（JSON全体で10万文字以内）。");
+      setError("Review requires a task, actions, rationale, escalation, sources, reviewer and valid review date (maximum 100,000 JSON characters). / レビュー済みにするには、作業名、行動、理由、相談先、出典、レビュー担当者、正しい確認日が必要です（JSON全体で10万文字以内）。");
     }
   }
 
@@ -79,14 +85,16 @@ export default function WorkshopDraft() {
 
   function clear() {
     revision.current += 1;
-    setDraft({ ...emptyDraft });
+    setDraft(createDraft());
     setAcknowledged(false);
     setError("");
     setMessage("Cleared current draft and saved copy. Exported files remain on your device. / 下書きと保存済みデータを消去しました。書き出したファイルは端末に残ります。");
     try {
       localStorage.removeItem(storageKey);
+      for (const key of legacyKeys) localStorage.removeItem(key);
+      setLegacyAvailable([]);
     } catch {
-      setError("Saved copy could not be removed. Only the current form was cleared; remove this site's data in browser settings. / 保存済みデータを削除できませんでした。フォームのみ消去しました。ブラウザー設定でこのサイトのデータを削除してください。");
+      setError("Some saved copies may remain. Remove this site's data in browser settings. / 保存済みデータの一部が残っている可能性があります。ブラウザー設定でこのサイトのデータを削除してください。");
       setMessage("Current form cleared / 現在のフォームを消去しました");
     }
   }
@@ -106,22 +114,25 @@ export default function WorkshopDraft() {
       setMessage("Imported into this tab only. Save explicitly to keep it. / このタブにのみ読み込みました。保持するには明示的に保存してください。");
     } catch {
       if (requestRevision !== revision.current) return;
-      setError("Import failed. Current draft and saved copy are unchanged. Use valid version-1 JSON up to 100,000 characters; reviewed drafts need a task and reviewer. / 読み込みに失敗しました。現在の下書きと保存済みデータは変更していません。バージョン1のJSONを10万文字以内で指定してください。レビュー済みには作業名と担当者名が必要です。");
+      setError("Import failed. Current draft and saved copy are unchanged. Use valid version-1 or version-2 JSON up to 100,000 characters. / 読み込みに失敗しました。現在の下書きと保存済みデータは変更していません。有効なバージョン1または2のJSONを10万文字以内で指定してください。");
     }
   }
 
   function exportFile() {
+    let url: string | undefined;
     try {
       const json = serializeDraft(draft);
-      const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+      url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = "synthetic-workshop-draft.json";
       anchor.click();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      const createdUrl = url;
+      setTimeout(() => URL.revokeObjectURL(createdUrl), 0);
       setError("");
       setMessage("Export requested. The downloaded file is unencrypted; browser storage was not changed. / 書き出しを開始しました。ファイルは暗号化されません。ブラウザーの保存データは変更していません。");
     } catch {
+      if (url) URL.revokeObjectURL(url);
       setError("Export failed. Check draft validity and the 100,000-character JSON limit. / 書き出しに失敗しました。下書きの内容とJSON全体の10万文字制限を確認してください。");
     }
   }
@@ -135,6 +146,13 @@ export default function WorkshopDraft() {
       </aside>
       <p role="status" aria-live="polite">{message}</p>
       {error && <p role="alert" className="callout rust">{error}</p>}
+      {legacyAvailable.length > 0 && <div className="callout">
+        <p>Earlier saved copies are preserved. Loading one replaces the visible draft; main v1 reviews require a new review. / 以前の保存データは保持されています。読み込むと表示中の下書きが置き換わります。以前のmainのバージョン1データは再レビューが必要です。</p>
+        {legacyAvailable.map((key) => <button type="button" className="btn ghost" key={key} onClick={() => {
+          try { const value = localStorage.getItem(key); if (value === null) throw new Error(); setDraft(parseDraft(value)); revision.current += 1; setError(""); setMessage("Earlier copy loaded into this tab; save explicitly to keep changes. / 以前のデータを読み込みました。"); }
+          catch { setError("Could not load earlier copy; current draft is unchanged. / 以前のデータを読み込めませんでした。"); }
+        }}>{key === legacyKeys[0] ? "Load earlier main copy / 以前の保存データ" : "Load earlier workshop copy / ワークショップの保存データ"}</button>)}
+      </div>}
       <fieldset disabled={!ready}>
         <legend>Capture and review / 記録とレビュー</legend>
         <p>Describe a non-safety-critical practice task, context, observations and source references. / 安全に関わらない練習作業、条件、観察、出典を記録してください。</p>
@@ -145,13 +163,19 @@ export default function WorkshopDraft() {
           </div>
         ))}
         <div className="field">
+          <label htmlFor="workshop-practice">Practice result / 練習結果</label>
+          <select id="workshop-practice" value={draft.practiceResult} onChange={(event) => { revision.current += 1; setDraft({ ...draft, practiceResult: event.target.value as Draft["practiceResult"] }); setMessage("Unsaved changes / 未保存の変更"); }}>
+            <option value="not-recorded">Not recorded / 未記録</option><option value="needs-practice">Needs practice / 練習が必要</option><option value="completed">Completed / 完了</option>
+          </select>
+        </div>
+        <div className="field">
           <label htmlFor="workshop-review-status">Review status / レビュー状態</label>
           <select id="workshop-review-status" value={draft.status} onChange={(event) => changeStatus(event.target.value as Draft["status"])}>
             <option value="draft">Draft / 下書き</option>
             <option value="reviewed">Reviewed / レビュー済み</option>
           </select>
         </div>
-        <p>Reviewer sign-off is a manual declaration, not operational approval or verified identity. Editing any field returns the record to draft. / レビュー済みは手動の申告であり、業務の実施承認や本人確認ではありません。項目を編集すると下書きに戻ります。</p>
+        <p>Reviewer sign-off is a manual declaration, not operational approval or verified identity. Editing a case or review field returns the record to draft. / レビュー済みは手動の申告であり、業務の実施承認や本人確認ではありません。ケースまたはレビューの項目を編集すると下書きに戻ります。</p>
         <div className="callout" id="storage-warning">
           <p>Local browser data is unencrypted and available to other users of this browser. It stays until cleared or removed by browser settings. Exported JSON files are also unencrypted. / 保存データは暗号化されず、このブラウザーの他の利用者もアクセスできます。消去またはブラウザー設定で削除するまで残ります。書き出したJSONファイルも暗号化されません。</p>
           <label className="acknowledgement">
@@ -169,7 +193,7 @@ export default function WorkshopDraft() {
           <input type="file" accept=".json,application/json" onChange={importFile} aria-describedby="import-help" />
         </label>
         <p id="import-help">Reads one local file in your browser; nothing is uploaded. Valid import replaces the current form only. Maximum 100,000 JSON characters. / ローカルファイル1件をブラウザー内で読み込みます。アップロードはしません。有効なファイルは現在のフォームのみを置き換えます。JSON全体で10万文字以内。</p>
-        <p>Clear removes this draft and its saved browser copy; downloaded files and other open tabs remain. / 消去はこの下書きとブラウザーの保存済みデータが対象です。ダウンロード済みファイルや他のタブは残ります。</p>
+        <p>Clear removes this draft and all saved workshop copies, including earlier versions; downloaded files and other open tabs remain. / 消去はこの下書きと以前のバージョンを含むすべての保存済みワークショップデータが対象です。ダウンロード済みファイルや他のタブは残ります。</p>
       </fieldset>
       <style jsx>{`
         .workshop { overflow-wrap: anywhere; }

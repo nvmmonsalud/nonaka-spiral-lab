@@ -15,7 +15,7 @@ test("a later preset supersedes a slow file import in the actual component", asy
   });
   await page.locator('input[type="file"]').setInputFiles({
     name: "slow.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({
-      schema: "nonaka-spiral-lab/run", version: 1, engineVersion: "1", seed: 123,
+      schema: "nonaka-spiral-lab/run", version: 1, engineVersion: "2", seed: 123,
       initial: { humans: 6, agents: 3, baRedundancy: .7, baChaos: .6, baAutonomy: .6, feedbackRate: .85, machineTransfer: .7, hallucinationRisk: .2 },
     })),
   });

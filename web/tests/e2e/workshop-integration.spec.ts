@@ -1,14 +1,16 @@
 import { expect, test } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
+import { createDraft } from "../../src/lib/workshop/draft";
 
 // Invented desk exercise; no customer records or real reviewer identity.
 const syntheticDraft = {
-  version: 1,
+  ...createDraft(),
   task: "Sort six synthetic training cards / 練習用カード6枚を分類する",
   conditions: "Paper mockups at a desk; no equipment or actual inventory.",
   observations: "Read the symbol, not the color. Put ambiguous symbols in unknown; do not guess.",
   sources: "Invented card set v1, cards 1–6; invented symbol key v1, rule 1.",
   reviewer: "Fictional Rehearsal Reviewer",
+  actions: "Sort the cards", rationale: "Practice sorting", escalation: "Ask the facilitator", reviewDate: "2026-11-01",
   status: "reviewed",
 };
 const labels = {
@@ -17,6 +19,7 @@ const labels = {
   observations: "Observations / 観察",
   sources: "Sources / 出典",
   reviewer: "Reviewer / レビュー担当者",
+  actions: "Actions / 行動", rationale: "Rationale / 理由", escalation: "Escalation / 相談先", reviewDate: "Review date / 確認日",
 } as const;
 
 for (const width of [1280, 375]) {
@@ -74,7 +77,7 @@ for (const width of [1280, 375]) {
     phaseMs.navigation = performance.now() - started;
 
     let phaseStart = performance.now();
-    for (const field of ["task", "conditions", "observations", "sources"] as const) {
+    for (const field of ["task", "conditions", "observations", "sources", "actions", "rationale", "escalation", "reviewDate"] as const) {
       await page.getByLabel(labels[field], { exact: true }).fill(syntheticDraft[field]);
     }
     const status = page.getByLabel("Review status / レビュー状態", { exact: true });
@@ -105,7 +108,7 @@ for (const width of [1280, 375]) {
     }
     await expect(status).toHaveValue("draft");
     await expect(page.getByRole("checkbox", { name: /I understand/ })).not.toBeChecked();
-    expect(await page.evaluate(() => localStorage.getItem("knowledge-spiral-workshop-draft-v1"))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem("knowledge-spiral-workshop-draft-v2"))).toBeNull();
     await page.getByLabel("Import JSON / JSONを読み込む", { exact: true }).setInputFiles({
       name: download.suggestedFilename(), mimeType: "application/json", buffer: Buffer.from(exported),
     });
@@ -114,7 +117,7 @@ for (const width of [1280, 375]) {
       await expect(page.getByLabel(labels[field], { exact: true })).toHaveValue(syntheticDraft[field]);
     }
     await expect(status).toHaveValue("reviewed");
-    expect(await page.evaluate(() => localStorage.getItem("knowledge-spiral-workshop-draft-v1"))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem("knowledge-spiral-workshop-draft-v2"))).toBeNull();
     expect(await page.getByRole("main").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     phaseMs.automatedSaveExportClearImport = performance.now() - phaseStart;
 
@@ -124,7 +127,7 @@ for (const width of [1280, 375]) {
       kind: "automated synthetic UI rehearsal; no human participants or customer evidence",
       width, phaseMs, totalMs: performance.now() - started, localRequests, forbiddenRequests, pageErrors,
       humanReviewTime: null, reviewerBurden: "not measured", participantQuestions: "not observed; no participants",
-      roundTrip: "all five text fields and reviewed status restored; saved copy removed; import unsaved",
+      roundTrip: "all captured fields and reviewed status restored; saved copy removed; import unsaved",
     };
     const observationPath = testInfo.outputPath("synthetic-rehearsal.json");
     await writeFile(observationPath, JSON.stringify(observation, null, 2));

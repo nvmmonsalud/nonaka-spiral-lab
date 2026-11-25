@@ -37,7 +37,7 @@ test("same-seed comparison, replay reset, seed sharing and CSV agree", async ({ 
   const replayDownload = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export JSON", exact: true }).click();
   const replay = JSON.parse(await readFile((await (await replayDownload).path())!, "utf8"));
-  expect(replay).toMatchObject({ schema: "nonaka-spiral-lab/run", version: 1, seed: 912, engineVersion: "1" });
+  expect(replay).toMatchObject({ schema: "nonaka-spiral-lab/run", version: 1, seed: 912, engineVersion: "2" });
 });
 
 test("language, inspector, guided notes, and empty population work on a narrow screen", async ({ page }) => {

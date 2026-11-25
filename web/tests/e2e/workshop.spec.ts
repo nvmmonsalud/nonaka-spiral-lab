@@ -1,14 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { createDraft } from "../../src/lib/workshop/draft";
 
-const key = "knowledge-spiral-workshop-draft-v1";
+const key = "knowledge-spiral-workshop-draft-v2";
 const example = {
-  version: 1,
+  ...createDraft(),
   task: "Sort synthetic cards / 練習用カードを分類する",
   conditions: "Desk exercise only",
   observations: '<img src="https://example.invalid/pixel" onerror="alert(1)">',
   sources: "Synthetic card set v1, card 2",
   reviewer: "Example Reviewer",
+  actions: "Sort cards", rationale: "Practice sorting", escalation: "Ask facilitator", reviewDate: "2026-11-01",
   status: "reviewed",
 };
 
@@ -38,7 +40,7 @@ test("unsaved editing and reviewing do not persist after reload", async ({ page 
   await page.getByLabel("Task / 作業", { exact: true }).fill("Temporary synthetic task");
   await page.getByLabel("Reviewer / レビュー担当者", { exact: true }).fill("Example Reviewer");
   await page.getByLabel("Review status / レビュー状態", { exact: true }).selectOption("reviewed");
-  expect(await page.evaluate(() => localStorage.getItem("knowledge-spiral-workshop-draft-v1"))).toBeNull();
+  expect(await page.evaluate(() => localStorage.getItem("knowledge-spiral-workshop-draft-v2"))).toBeNull();
   await page.reload();
   await expect(page.getByLabel("Task / 作業", { exact: true })).toBeEnabled();
   await expect(page.getByLabel("Task / 作業", { exact: true })).toHaveValue("");
@@ -74,7 +76,7 @@ test("invalid imports preserve all current fields, review status and saved copy"
   await page.getByRole("checkbox", { name: /I understand/ }).check();
   await page.getByRole("button", { name: "Save locally / このブラウザーに保存", exact: true }).click();
   const saved = await page.evaluate((storageKey) => localStorage.getItem(storageKey), key);
-  for (const bad of ["{broken", JSON.stringify({ ...example, version: 2 }), JSON.stringify({ version: 1 }), JSON.stringify({ ...example, reviewer: " " }), JSON.stringify({ ...example, observations: "x".repeat(100_000) })]) {
+  for (const bad of ["{broken", JSON.stringify({ ...example, version: 3 }), JSON.stringify({ version: 1 }), JSON.stringify({ ...example, reviewer: " " }), JSON.stringify({ ...example, observations: "x".repeat(100_000) })]) {
     await importJSON(page, bad);
     await expect(page.getByRole("main").getByRole("alert")).toContainText("Import failed");
     for (const [field, label] of Object.entries({ task: "Task / 作業", conditions: "Conditions / 条件", observations: "Observations / 観察", sources: "Sources / 出典", reviewer: "Reviewer / レビュー担当者", status: "Review status / レビュー状態" })) {
@@ -106,7 +108,7 @@ test("export and local import restore all fields without storage writes, HTML ex
   await expect(page.locator("main img, main script")).toHaveCount(0);
 });
 
-test("review needs a task and reviewer; every subsequent edit resets review", async ({ page }) => {
+test("review requires case fields and a subsequent case edit resets review", async ({ page }) => {
   await openWorkshop(page);
   await page.getByLabel("Review status / レビュー状態", { exact: true }).selectOption("reviewed");
   await expect(page.getByRole("main").getByRole("alert")).toBeVisible();
@@ -116,11 +118,37 @@ test("review needs a task and reviewer; every subsequent edit resets review", as
   await page.getByLabel("Review status / レビュー状態", { exact: true }).selectOption("reviewed");
   await expect(page.getByLabel("Review status / レビュー状態", { exact: true })).toHaveValue("draft");
   await page.getByLabel("Reviewer / レビュー担当者", { exact: true }).fill("Example Reviewer");
+  await page.getByLabel("Actions / 行動", { exact: true }).fill("Sort cards");
+  await page.getByLabel("Rationale / 理由", { exact: true }).fill("Practice");
+  await page.getByLabel("Escalation / 相談先", { exact: true }).fill("Ask facilitator");
+  await page.getByLabel("Sources / 出典", { exact: true }).fill("Synthetic guide");
+  await page.getByLabel("Review date / 確認日", { exact: true }).fill("2026-11-01");
   await page.getByLabel("Review status / レビュー状態", { exact: true }).selectOption("reviewed");
   await expect(page.getByLabel("Review status / レビュー状態", { exact: true })).toHaveValue("reviewed");
   await page.getByLabel("Observations / 観察", { exact: true }).fill("Changed observation");
   await expect(page.getByLabel("Review status / レビュー状態", { exact: true })).toHaveValue("draft");
   await expect(page.getByText(/not operational approval/)).toBeVisible();
+});
+
+test("practice and follow-up edits preserve review, but a case field edit invalidates it", async ({ page }) => {
+  await openWorkshop(page);
+  await importJSON(page, JSON.stringify(example));
+  const status = page.getByLabel("Review status / レビュー状態", { exact: true });
+  await expect(status).toHaveValue("reviewed");
+  for (const [label, value] of [
+    ["Prediction / 予測", "Expect sorting to take five minutes"],
+    ["Practice observation / 練習の観察", "Sorted all cards"],
+    ["Reflection / 振り返り", "Instructions were clear"],
+    ["Follow-up date / フォローアップ日", "2026-12-01"],
+    ["Follow-up notes / フォローアップのメモ", "Repeat the exercise"],
+  ]) {
+    await page.getByLabel(label, { exact: true }).fill(value);
+    await expect(status).toHaveValue("reviewed");
+  }
+  await page.getByLabel("Practice result / 練習結果", { exact: true }).selectOption("completed");
+  await expect(status).toHaveValue("reviewed");
+  await page.getByLabel("Cues / 判断の手がかり", { exact: true }).fill("Color of card");
+  await expect(status).toHaveValue("draft");
 });
 
 test("invalid saved data is reported without silently deleting it", async ({ page }) => {
@@ -143,7 +171,7 @@ test("storage failures report save and deletion limitations honestly", async ({ 
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Save failed");
   await expect(page.getByLabel("Task / 作業", { exact: true })).toHaveValue("Synthetic task");
   await page.getByRole("button", { name: "Clear draft and saved copy / 下書きと保存済みデータを消去", exact: true }).click();
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("Saved copy could not be removed");
+  await expect(page.getByRole("main").getByRole("alert")).toContainText("Some saved copies may remain");
   await expect(page.getByLabel("Task / 作業", { exact: true })).toHaveValue("");
 });
 
@@ -163,3 +191,49 @@ for (const width of [1280, 375]) {
     await expect(task).toHaveValue("");
   });
 }
+
+test("both legacy storage copies stay accessible and migration is explicit", async ({ page }) => {
+  const mainLegacy = { version: 1, task: "Main task", conditions: "", observations: "Main observation", sources: "", reviewer: "Reviewer", status: "reviewed" };
+  const expandedLegacy: Record<string, unknown> = { ...createDraft(), version: 1, task: "Snapshot task", prediction: "Prediction" };
+  delete expandedLegacy.observations;
+  await page.addInitScript(({ main, expanded }) => {
+    localStorage.setItem("knowledge-spiral-workshop-draft-v1", JSON.stringify(main));
+    localStorage.setItem("knowledge-spiral-workshop-v1", JSON.stringify(expanded));
+  }, { main: mainLegacy, expanded: expandedLegacy });
+  await openWorkshop(page);
+  await expect(page.getByLabel("Task / 作業", { exact: true })).toHaveValue("");
+  await page.getByRole("button", { name: /Load earlier main copy/ }).click();
+  await expect(page.getByLabel("Task / 作業", { exact: true })).toHaveValue("Main task");
+  await expect(page.getByLabel("Observations / 観察", { exact: true })).toHaveValue("Main observation");
+  await expect(page.getByLabel("Review status / レビュー状態", { exact: true })).toHaveValue("draft");
+  await page.getByRole("button", { name: /Load earlier workshop copy/ }).click();
+  await expect(page.getByLabel("Task / 作業", { exact: true })).toHaveValue("Snapshot task");
+  await expect(page.getByLabel("Prediction / 予測", { exact: true })).toHaveValue("Prediction");
+  expect(await page.evaluate(() => localStorage.getItem("knowledge-spiral-workshop-draft-v2"))).toBeNull();
+});
+
+test("a single legacy copy loads without changing browser storage", async ({ page }) => {
+  const legacyKey = "knowledge-spiral-workshop-draft-v1";
+  const legacy = { version: 1, task: "Previous task", conditions: "Earlier conditions", observations: "Earlier observation", sources: "", reviewer: "Reviewer", status: "reviewed" };
+  await page.addInitScript(({ storageKey, contents }) => {
+    localStorage.setItem(storageKey, contents);
+    const setItem = Storage.prototype.setItem;
+    const removeItem = Storage.prototype.removeItem;
+    (window as unknown as { storageWrites: string[] }).storageWrites = [];
+    Storage.prototype.setItem = function (key, value) {
+      (window as unknown as { storageWrites: string[] }).storageWrites.push(`set:${key}`);
+      return setItem.call(this, key, value);
+    };
+    Storage.prototype.removeItem = function (key) {
+      (window as unknown as { storageWrites: string[] }).storageWrites.push(`remove:${key}`);
+      return removeItem.call(this, key);
+    };
+  }, { storageKey: legacyKey, contents: JSON.stringify(legacy) });
+  await openWorkshop(page);
+  await expect(page.getByLabel("Task / 作業", { exact: true })).toHaveValue(legacy.task);
+  await expect(page.getByLabel("Observations / 観察", { exact: true })).toHaveValue(legacy.observations);
+  await expect(page.getByLabel("Review status / レビュー状態", { exact: true })).toHaveValue("draft");
+  expect(await page.evaluate((storageKey) => localStorage.getItem(storageKey), legacyKey)).toBe(JSON.stringify(legacy));
+  expect(await page.evaluate((storageKey) => localStorage.getItem(storageKey), key)).toBeNull();
+  expect(await page.evaluate(() => (window as unknown as { storageWrites: string[] }).storageWrites)).toEqual([]);
+});
