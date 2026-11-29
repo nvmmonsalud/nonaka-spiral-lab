@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Request } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { createDraft } from "../../src/lib/workshop/draft";
 
@@ -86,10 +86,22 @@ test("invalid imports preserve all current fields, review status and saved copy"
   }
 });
 
-test("export and local import restore all fields without storage writes, HTML execution or data requests", async ({ page }) => {
+// Next loads its own chunks and prefetches linked routes on its own schedule, so
+// these can arrive after the listener attaches. They are same-origin GETs with no
+// body and no query beyond Next's cache key, so they cannot carry draft data.
+function isFrameworkFetch(request: Request, baseURL: string | undefined) {
+  const url = new URL(request.url());
+  if (request.method() !== "GET" || url.origin !== baseURL) return false;
+  const params = [...url.searchParams.keys()];
+  return params.length === 0 ? url.pathname.startsWith("/_next/static/") : params.join() === "_rsc";
+}
+
+test("export and local import restore all fields without storage writes, HTML execution or data requests", async ({ page, baseURL }) => {
   const requests: string[] = [];
   await openWorkshop(page);
-  page.on("request", (request) => requests.push(request.url()));
+  page.on("request", (request) => {
+    if (!isFrameworkFetch(request, baseURL)) requests.push(request.url());
+  });
   await importJSON(page, JSON.stringify(example));
   await expect(page.getByRole("status")).toContainText("Imported");
   const downloadPromise = page.waitForEvent("download");
