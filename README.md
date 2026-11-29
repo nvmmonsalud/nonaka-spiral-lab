@@ -34,7 +34,7 @@ stalls, the green-milk context failure — then tune the levers:
 
 - Green particles = human knowledge · Orange = agent (machine) knowledge
 - Red = corrupted (false externalization) · Dashed ring = level 3+ knowledge
-- Each full SECI cycle escalates one ontological level (individual → group → org → inter-org)
+- Each uncorrupted full SECI cycle escalates one ontological level (individual → group → org → inter-org)
 
 The simulator also supports reproducible workshop experiments:
 
@@ -60,11 +60,13 @@ or the behavior of a live AI system.
 Any setup can be shared or saved:
 
 - **Copy link** puts run A's eight lever values and seed in the URL
-  (`/simulator?humans=6&agents=3&...&seed=42`) and on your clipboard.
+  (`/simulator?humans=6&agents=3&...&seed=42`) and on your clipboard. Links
+  use the current engine and may produce different results after an engine update.
 - **Export JSON / Import JSON** saves run A's configuration, seed and engine
   version as `spiral-lab-replay.json`. The `initial` block retains the preset
   parameter shape. Legacy v1 configuration files still load using the current
-  seed. Neither format stores a running snapshot, workshop notes, or run B.
+  seed. Replay files from a different engine version are rejected. Neither format
+  stores a running snapshot, workshop notes, or run B.
 
 Links and files are checked strictly: a value outside a slider's range is rejected with a
 message, not quietly adjusted.

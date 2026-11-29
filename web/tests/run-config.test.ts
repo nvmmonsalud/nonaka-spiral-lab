@@ -25,7 +25,12 @@ describe("replay JSON", () => {
   it("round trips the configuration, seed and engine version", () => {
     const text = exportReplay(DEFAULT_PARAMS, 912);
     expect(importReplay(text, 42)).toEqual({ ok: true, value: { params: DEFAULT_PARAMS, seed: 912 } });
-    expect(JSON.parse(text)).toMatchObject({ schema: "nonaka-spiral-lab/run", version: 1, engineVersion: "1", seed: 912 });
+    expect(JSON.parse(text)).toMatchObject({ schema: "nonaka-spiral-lab/run", version: 1, engineVersion: "2", seed: 912 });
+  });
+
+  it("rejects version 1 engine replays instead of silently changing their trajectories", () => {
+    const old = { ...JSON.parse(exportReplay(DEFAULT_PARAMS, 42)), engineVersion: "1" };
+    expect(importReplay(JSON.stringify(old), 42)).toEqual({ ok: false, error: "The replay or engine version is not supported." });
   });
 
   it("loads a legacy configuration with the displayed seed", () => {

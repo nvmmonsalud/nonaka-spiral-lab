@@ -169,12 +169,12 @@ export function convertParticle(pt: Particle, p: SimParams, rng: Rng = Math.rand
   // Normal conversion: advance to next quadrant
   const next = NEXT_QUADRANT[pt.quad];
   pt.quad = next;
-  if (pt.corrupted && rng() < p.feedbackRate) {
+  if (pt.corrupted && p.humans > 0 && rng() < p.feedbackRate) {
     // Feedback loop repairs corrupted knowledge (the NotCo pattern)
     pt.corrupted = false;
     out.events.push({ msg: "Feedback loop: a human judgment corrected corrupted knowledge.", kind: "ok" });
   }
-  if (next === "S") {
+  if (next === "S" && !pt.corrupted) {
     // Full cycle complete → escalate ontological level
     levelUp(pt, out);
     if (pt.level >= 2 && rng() < 0.15) {
