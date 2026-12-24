@@ -67,6 +67,11 @@ const nextConfig: NextConfig = {
 Then `npm run build` produces a static site in `web/out/` that any static
 host can serve.
 
+> **Security headers caveat:** a static export does not include the response
+> headers that `web/next.config.ts` defines (Content-Security-Policy and
+> others), and `next build` warns about it. Configure the same headers at your
+> static host if you want them; GitHub Pages cannot set custom headers.
+
 > **GitHub Pages caveat:** for a project site served under
 > `https://<user>.github.io/<repo>/`, also set `basePath: "/<repo>"` in the
 > config so asset URLs resolve.
