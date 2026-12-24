@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
+import { createDraft } from "../../src/lib/workshop/draft";
 
 // Catches a missing simulator → workshop link, a lossy local round trip, or any
 // attempted external/model/API request across navigation and draft actions.
@@ -34,17 +35,19 @@ for (const width of [1280, 375]) {
     });
     page.on("pageerror", (error) => pageErrors.push(error.message));
     const draft = {
-      version: 1,
+      ...createDraft(),
       task: "Sort invented practice cards / 架空の練習カードを分類する",
       conditions: "Paper desk exercise; no live machinery or customer records.",
       observations: "Read the symbol; set unclear symbols aside and ask the facilitator.",
       sources: "Invented card key v1, rule 1; synthetic cards 1–6.",
       reviewer: "Fictional Integration Reviewer",
+      actions: "Sort the cards", rationale: "Practice sorting", escalation: "Ask the facilitator", reviewDate: "2026-11-01",
       status: "reviewed",
     };
     const labels = {
       task: "Task / 作業", conditions: "Conditions / 条件", observations: "Observations / 観察",
-      sources: "Sources / 出典", reviewer: "Reviewer / レビュー担当者",
+      sources: "Sources / 出典", reviewer: "Reviewer / レビュー担当者", actions: "Actions / 行動",
+      rationale: "Rationale / 理由", escalation: "Escalation / 相談先", reviewDate: "Review date / 確認日",
     } as const;
     try {
       await page.setViewportSize({ width, height: 900 });
@@ -81,7 +84,7 @@ for (const width of [1280, 375]) {
       await page.getByRole("button", { name: "Clear draft and saved copy / 下書きと保存済みデータを消去", exact: true }).click();
       for (const label of Object.values(labels)) await expect(page.getByLabel(label, { exact: true })).toHaveValue("");
       await expect(status).toHaveValue("draft");
-      expect(await page.evaluate(() => localStorage.getItem("knowledge-spiral-workshop-draft-v1"))).toBeNull();
+      expect(await page.evaluate(() => localStorage.getItem("knowledge-spiral-workshop-draft-v2"))).toBeNull();
       await page.getByLabel("Import JSON / JSONを読み込む", { exact: true }).setInputFiles({
         name: download.suggestedFilename(), mimeType: "application/json", buffer: Buffer.from(exported),
       });
@@ -90,7 +93,7 @@ for (const width of [1280, 375]) {
         await expect(page.getByLabel(labels[field], { exact: true })).toHaveValue(draft[field]);
       }
       await expect(status).toHaveValue("reviewed");
-      expect(await page.evaluate(() => localStorage.getItem("knowledge-spiral-workshop-draft-v1"))).toBeNull();
+      expect(await page.evaluate(() => localStorage.getItem("knowledge-spiral-workshop-draft-v2"))).toBeNull();
       expect(await page.getByRole("main").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
       expect(requests.some((request) => request.navigation && request.url === `${origin}/`)).toBe(true);
       expect(requests.some((request) => new URL(request.url).pathname === "/simulator")).toBe(true);
