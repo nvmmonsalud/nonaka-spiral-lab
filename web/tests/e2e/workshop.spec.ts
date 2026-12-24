@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
+import { readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createDraft } from "../../src/lib/workshop/draft";
 
@@ -87,13 +88,20 @@ test("invalid imports preserve all current fields, review status and saved copy"
 });
 
 // Next loads its own chunks and prefetches linked routes on its own schedule, so
-// these can arrive after the listener attaches. They are same-origin GETs with no
-// body and no query beyond Next's cache key, so they cannot carry draft data.
+// these can arrive after the listener attaches. Only exact built asset paths and
+// route prefetches with a hash-shaped `_rsc` value are ignored.
 function isFrameworkFetch(request: Request, baseURL: string | undefined) {
   const url = new URL(request.url());
   if (request.method() !== "GET" || url.origin !== baseURL) return false;
-  const params = [...url.searchParams.keys()];
-  return params.length === 0 ? url.pathname.startsWith("/_next/static/") : params.join() === "_rsc";
+  const params = [...url.searchParams];
+  if (params.length === 0) {
+    const assets = readdirSync(".next/static", { recursive: true, encoding: "utf8" })
+      .map((file) => `/_next/static/${file.replaceAll("\\", "/")}`);
+    return assets.includes(decodeURIComponent(url.pathname));
+  }
+  return params.length === 1 && params[0][0] === "_rsc"
+    && /^([A-Za-z0-9_-]{16}|[a-z0-9]{1,5})$/.test(params[0][1])
+    && ["/", "/simulator", "/research", "/workshop"].includes(url.pathname);
 }
 
 test("export and local import restore all fields without storage writes, HTML execution or data requests", async ({ page, baseURL }) => {
@@ -248,4 +256,21 @@ test("a single legacy copy loads without changing browser storage", async ({ pag
   expect(await page.evaluate((storageKey) => localStorage.getItem(storageKey), legacyKey)).toBe(JSON.stringify(legacy));
   expect(await page.evaluate((storageKey) => localStorage.getItem(storageKey), key)).toBeNull();
   expect(await page.evaluate(() => (window as unknown as { storageWrites: string[] }).storageWrites)).toEqual([]);
+});
+
+test("dates use pickers, and an earlier copy replaces unsaved work only after confirmation", async ({ page }) => {
+  const legacy = { version: 1, task: "Previous task", conditions: "", observations: "", sources: "", reviewer: "", status: "draft" };
+  await page.addInitScript((contents) => localStorage.setItem("knowledge-spiral-workshop-draft-v1", contents), JSON.stringify(legacy));
+  await openWorkshop(page);
+  for (const label of ["Review date / 確認日", "Follow-up date / フォローアップ日"]) {
+    await expect(page.getByLabel(label, { exact: true })).toHaveAttribute("type", "date");
+  }
+  const task = page.getByLabel("Task / 作業", { exact: true });
+  await task.fill("Unsaved task");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.getByRole("button", { name: /Load earlier main copy/ }).click();
+  await expect(task).toHaveValue("Unsaved task");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: /Load earlier main copy/ }).click();
+  await expect(task).toHaveValue("Previous task");
 });

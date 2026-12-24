@@ -5,7 +5,7 @@ export type Locale = "en" | "ja";
 export type CopyKey = string;
 
 const en = {
-  legendHuman: "Green = human", legendAgent: "Orange = agent", legendCorrupted: "Red = corrupted", legendLevel: "Dashed ring = level 3+ knowledge", historyValues: "history values", historyTable: "History data table",
+  legendHuman: "Green = human", legendAgent: "Orange = agent", legendCorrupted: "Red = corrupted", legendLevel: "Dashed ring = level 3+ knowledge", corruptedRule: "Corrupted knowledge earns no level or score for a cycle until human feedback repairs it.", historyValues: "history values", historyTable: "History data table",
   title: "Knowledge Spiral Lab", intro: "Explore how knowledge moves through the SECI spiral.", illustrative: "These outcomes are illustrative, not measurements of actual business performance or AI behavior.", language: "Language",
   humans: "Humans", agents: "Agents", baRedundancy: "Ba redundancy", baChaos: "Ba creative chaos", baAutonomy: "Ba autonomy", feedbackRate: "Feedback rate", machineTransfer: "Machine transfer", hallucinationRisk: "Hallucination risk",
   seed: "Seed", applySeed: "Apply seed", pause: "Pause", resume: "Resume", reset: "Reset", step: "Step", compare: "Compare", primaryRun: "Primary run", comparisonRun: "Comparison run", comparisonPreset: "Comparison preset", sameSeed: "Both runs use the same seed.",
@@ -18,7 +18,7 @@ const en = {
 } satisfies Record<string, string>;
 
 const ja: Record<keyof typeof en, string> = {
-  legendHuman: "緑 = 人間", legendAgent: "オレンジ = エージェント", legendCorrupted: "赤 = 破損した知識", legendLevel: "破線の輪 = レベル3以上の知識", historyValues: "の履歴値", historyTable: "履歴データ表",
+  legendHuman: "緑 = 人間", legendAgent: "オレンジ = エージェント", legendCorrupted: "赤 = 破損した知識", legendLevel: "破線の輪 = レベル3以上の知識", corruptedRule: "破損した知識は、人間のフィードバックで修復されるまで、一周してもレベルもスコアも上がりません。", historyValues: "の履歴値", historyTable: "履歴データ表",
   title: "知識スパイラル・ラボ", intro: "SECIスパイラルの中で知識がどのように移動するかを探ります。", illustrative: "このシミュレーションの結果は例示であり、実際の事業成果やAIの振る舞いを測定するものではありません。", language: "言語",
   humans: "人間", agents: "エージェント", baRedundancy: "場の冗長性", baChaos: "場の創造的カオス", baAutonomy: "場の自律性", feedbackRate: "フィードバック率", machineTransfer: "機械間移転", hallucinationRisk: "幻覚のリスク",
   seed: "シード", applySeed: "シードを適用", pause: "一時停止", resume: "再開", reset: "リセット", step: "1ステップ進む", compare: "比較", primaryRun: "主実行", comparisonRun: "比較実行", comparisonPreset: "比較用プリセット", sameSeed: "両方の実行で同じシードを使います。",

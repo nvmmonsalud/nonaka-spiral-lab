@@ -27,6 +27,8 @@ export default function WorkshopDraft() {
   const [error, setError] = useState("");
   // A slow file read must never replace a newer edit, import or clear action.
   const revision = useRef(0);
+  // True while the form holds changes that no browser copy contains.
+  const unsaved = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -54,6 +56,7 @@ export default function WorkshopDraft() {
 
   function edit(field: (typeof fields)[number][0], value: string) {
     revision.current += 1;
+    unsaved.current = true;
     setDraft({ ...draft, [field]: value, status: caseFields.has(field) ? "draft" : draft.status });
     setError("");
     setMessage("Unsaved changes. Editing a case or review field requires a new review. / 未保存の変更があります。ケースまたはレビューの項目を編集した場合は再レビューが必要です。");
@@ -63,6 +66,7 @@ export default function WorkshopDraft() {
     try {
       const validated = parseDraft(JSON.stringify({ ...draft, status }));
       revision.current += 1;
+      unsaved.current = true;
       setDraft(validated);
       setError("");
       setMessage("Review status changed in this tab; save explicitly to keep it. / このタブのレビュー状態を変更しました。保持するには明示的に保存してください。");
@@ -71,20 +75,27 @@ export default function WorkshopDraft() {
     }
   }
 
+  function tooLongMessage() {
+    const excess = JSON.stringify(draft).length - 100_000;
+    return excess > 0 ? `This draft is ${excess} characters over the 100,000-character limit. Shorten some text and try again. / 下書きが10万文字の上限を${excess}文字超えています。文章を短くしてから、もう一度お試しください。` : null;
+  }
+
   function save() {
     if (!acknowledged) return;
     try {
       const json = serializeDraft(draft);
       localStorage.setItem(storageKey, json);
+      unsaved.current = false;
       setError("");
       setMessage("Saved locally. Later changes require another save. / このブラウザーに保存しました。以後の変更には再度保存が必要です。");
     } catch {
-      setError("Save failed. Check draft size and browser storage availability. / 保存に失敗しました。下書きのサイズとブラウザーの保存設定を確認してください。");
+      setError(tooLongMessage() ?? "Save failed. Check browser storage availability. / 保存に失敗しました。ブラウザーの保存設定を確認してください。");
     }
   }
 
   function clear() {
     revision.current += 1;
+    unsaved.current = false;
     setDraft(createDraft());
     setAcknowledged(false);
     setError("");
@@ -109,6 +120,7 @@ export default function WorkshopDraft() {
       if (file.size > 400_000) throw new Error("File too large");
       const imported = parseDraft(await file.text());
       if (requestRevision !== revision.current) return;
+      unsaved.current = true;
       setDraft(imported);
       setError("");
       setMessage("Imported into this tab only. Save explicitly to keep it. / このタブにのみ読み込みました。保持するには明示的に保存してください。");
@@ -133,7 +145,7 @@ export default function WorkshopDraft() {
       setMessage("Export requested. The downloaded file is unencrypted; browser storage was not changed. / 書き出しを開始しました。ファイルは暗号化されません。ブラウザーの保存データは変更していません。");
     } catch {
       if (url) URL.revokeObjectURL(url);
-      setError("Export failed. Check draft validity and the 100,000-character JSON limit. / 書き出しに失敗しました。下書きの内容とJSON全体の10万文字制限を確認してください。");
+      setError(tooLongMessage() ?? "Export failed. Check draft validity and the 100,000-character JSON limit. / 書き出しに失敗しました。下書きの内容とJSON全体の10万文字制限を確認してください。");
     }
   }
 
@@ -149,7 +161,7 @@ export default function WorkshopDraft() {
       {legacyAvailable.length > 0 && <div className="callout">
         <p>Earlier saved copies are preserved. Loading one replaces the visible draft; main v1 reviews require a new review. / 以前の保存データは保持されています。読み込むと表示中の下書きが置き換わります。以前のmainのバージョン1データは再レビューが必要です。</p>
         {legacyAvailable.map((key) => <button type="button" className="btn ghost" key={key} onClick={() => {
-          try { const value = localStorage.getItem(key); if (value === null) throw new Error(); setDraft(parseDraft(value)); revision.current += 1; setError(""); setMessage("Earlier copy loaded into this tab; save explicitly to keep changes. / 以前のデータを読み込みました。"); }
+          try { const value = localStorage.getItem(key); if (value === null) throw new Error(); const loaded = parseDraft(value); if (unsaved.current && !window.confirm("Replace your unsaved changes with the earlier copy? / 未保存の変更を以前のデータで置き換えますか？")) return; unsaved.current = false; setDraft(loaded); revision.current += 1; setError(""); setMessage("Earlier copy loaded into this tab; save explicitly to keep changes. / 以前のデータをこのタブに読み込みました。変更を保持するには明示的に保存してください。"); }
           catch { setError("Could not load earlier copy; current draft is unchanged. / 以前のデータを読み込めませんでした。"); }
         }}>{key === legacyKeys[0] ? "Load earlier main copy / 以前の保存データ" : "Load earlier workshop copy / ワークショップの保存データ"}</button>)}
       </div>}
@@ -159,12 +171,14 @@ export default function WorkshopDraft() {
         {fields.map(([field, label]) => (
           <div className="field" key={field}>
             <label htmlFor={`workshop-${field}`}>{label}</label>
-            <textarea id={`workshop-${field}`} rows={field === "reviewer" ? 1 : 3} maxLength={100_000} value={draft[field]} onChange={(event) => edit(field, event.target.value)} />
+            {field === "reviewDate" || field === "followUpDate"
+              ? <input type="date" max="9999-12-31" id={`workshop-${field}`} value={draft[field]} onChange={(event) => edit(field, event.target.value)} />
+              : <textarea id={`workshop-${field}`} rows={field === "reviewer" ? 1 : 3} maxLength={100_000} value={draft[field]} onChange={(event) => edit(field, event.target.value)} />}
           </div>
         ))}
         <div className="field">
           <label htmlFor="workshop-practice">Practice result / 練習結果</label>
-          <select id="workshop-practice" value={draft.practiceResult} onChange={(event) => { revision.current += 1; setDraft({ ...draft, practiceResult: event.target.value as Draft["practiceResult"] }); setMessage("Unsaved changes / 未保存の変更"); }}>
+          <select id="workshop-practice" value={draft.practiceResult} onChange={(event) => { revision.current += 1; unsaved.current = true; setError(""); setDraft({ ...draft, practiceResult: event.target.value as Draft["practiceResult"] }); setMessage("Unsaved changes / 未保存の変更"); }}>
             <option value="not-recorded">Not recorded / 未記録</option><option value="needs-practice">Needs practice / 練習が必要</option><option value="completed">Completed / 完了</option>
           </select>
         </div>
@@ -201,8 +215,8 @@ export default function WorkshopDraft() {
         legend { padding: 0 8px; font-weight: 600; }
         .field { display: flex; flex-direction: column; gap: 6px; margin: 18px 0; }
         .field span, .field > label { font-weight: 600; }
-        textarea, select, input[type="file"] { width: 100%; min-width: 0; max-width: 100%; font: inherit; color: var(--slate); }
-        textarea, select { padding: 10px; border: var(--border); border-radius: var(--radius-row); background: var(--white); }
+        textarea, select, input[type="date"], input[type="file"] { width: 100%; min-width: 0; max-width: 100%; font: inherit; color: var(--slate); }
+        textarea, select, input[type="date"] { padding: 10px; border: var(--border); border-radius: var(--radius-row); background: var(--white); }
         textarea { resize: vertical; }
         .acknowledgement { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; }
         input[type="checkbox"] { margin-top: 6px; flex-shrink: 0; }

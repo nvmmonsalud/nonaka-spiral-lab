@@ -136,7 +136,7 @@ export function parseDraft(input: string): WorkshopDraft {
   return obj as WorkshopDraft;
 }
 export function serializeDraft(draft: WorkshopDraft): string {
-  const json = JSON.stringify(draft, null, 2);
+  const json = JSON.stringify(draft);
   parseDraft(json);
   return json;
 }
