@@ -19,7 +19,7 @@ npm install
 npm run dev        # dev server → http://localhost:3000
 npm run lint       # eslint
 npm run typecheck  # tsc --noEmit (CI runs this)
-npm test           # vitest run — engine + presets (CI runs this)
+npm test           # vitest run — engine, codecs, presets, server render (CI runs this)
 npm run build      # production build — CI fails fast on compile errors
 ```
 
@@ -31,16 +31,38 @@ This uses **Next.js 16** (App Router, Turbopack), which has breaking changes vs.
 
 ## Architecture
 
-- `web/src/app/` — three routes: `/` (landing), `/simulator`, `/research`. Styling is plain CSS: global design-system tokens and shared classes in `globals.css` (ivory/clay/olive/rust palette as CSS custom properties — reuse these tokens, don't hardcode colors), plus `page.module.css`.
-- `web/src/lib/spiral-engine.ts` — pure SECI model: conversion rules (`convertParticle`), per-particle cooldown (`stepParticle`), quadrant geometry (`QUADRANTS`), level stats. No React, no canvas, RNG injectable. Change simulation rules here, with a test in `web/tests/spiral-engine.test.ts`.
-- `web/src/lib/sim-config.ts` — pure config codec and the single source of truth for lever bounds (`PARAM_SPECS`: humans/agents are integers 0–12, the other six levers 0–1). Share links (`serializeParams`/`parseParams`) and the versioned JSON file (`exportConfig`/`importConfig`) validate through it, return `{ ok, value | error }` instead of throwing, and reject out-of-range values rather than clamping. Change a bound here, with a test in `web/tests/sim-config*.test.ts`; the head-count sliders and `web/tests/presets.test.ts` read it.
-- `web/src/components/SpiralSimulator.tsx` — the canvas/React shell around the engine. A single large `"use client"` component running a `requestAnimationFrame` canvas loop that handles drawing and movement and applies the engine's outcomes. Quadrants sit clockwise S → E → C → I (columns = knowledge converted *to*, rows = converted *from*). Key mechanics:
+Routes and styling:
+
+- `web/src/app/` — four prerendered routes: `/` (landing), `/simulator`, `/workshop`, `/research`. Styling is plain CSS: global design-system tokens and shared classes in `globals.css` (ivory/clay/olive/rust palette as CSS custom properties — reuse these tokens, don't hardcode colors), `page.module.css`, and one CSS module per component group in `web/src/components/`. `WorkshopDraft.tsx` is the one exception: it carries a styled-jsx block.
+- `web/next.config.ts` — security response headers for every route, including a static Content-Security-Policy. The policy allows only same-origin scripts, styles, images and connections, so anything loaded from or sent to another origin (analytics, web fonts, embeds, an API) is blocked until the policy is changed here. It is static on purpose: a nonce-based policy would force every route out of prerendering. `web/tests/e2e/security-headers.spec.ts` checks the headers and that each route still hydrates under them.
+
+Pure model code in `web/src/lib/` (no React, no canvas, no DOM):
+
+- `spiral-engine.ts` — the SECI rules: conversion (`convertParticle`), per-particle cooldown (`stepParticle`), quadrant geometry (`QUADRANTS`), level stats. RNG injectable. Change simulation rules here, with a test in `web/tests/spiral-engine.test.ts`.
+- `simulation.ts` — a whole deterministic run around the engine: seeded RNG, a fixed 60 ticks per second, particle movement, counters, the event log (last 100) and the history samples (one per simulated second, last 600). `createSimulation` and `stepSimulation` return new state and never mutate their input. Replay files carry `ENGINE_VERSION` and are rejected on a mismatch, so bump it when a change alters what a given seed and configuration produce. `eventCode` classifies engine events by the start of their English message; if you reword a message in `spiral-engine.ts`, update it there too.
+- `sim-config.ts` — config codec and the single source of truth for lever bounds (`PARAM_SPECS`: humans/agents are integers 0–12, the other six levers 0–1). Share links (`serializeParams`/`parseParams`) and the versioned JSON file (`exportConfig`/`importConfig`) validate through it, return `{ ok, value | error }` instead of throwing, and reject out-of-range values rather than clamping. Change a bound here, with a test in `web/tests/sim-config*.test.ts`; the sliders and `web/tests/presets.test.ts` read it.
+- `run-config.ts` — the seed in a share link (`?seed=`) and the replay file (levers + seed + engine version). Also accepts the older lever-only config file.
+- `import-flow.ts` — ordering rules for file imports: the newest selection wins, even when it is rejected.
+- `simulation-history.ts` — CSV export of the history samples.
+- `simulator-copy.ts` — English and Japanese strings for the simulator. The Japanese table is typed against the English keys, so a missing translation fails `npm run typecheck`.
+- `workshop/draft.ts` — the `/workshop` record: `createDraft`, strict `parseDraft` (version 2, plus migration from two version-1 shapes) and `serializeDraft`. Used for localStorage, import and export alike.
+
+Components in `web/src/components/`:
+
+- `SpiralSimulator.tsx` — the `"use client"` shell for `/simulator`. It owns the levers, the seed and two runs (primary and comparison, same seed), and runs the `requestAnimationFrame` loop, which converts elapsed time into whole ticks for `stepSimulation` and repaints React state at most every 100 ms. Quadrants sit clockwise S → E → C → I (columns = knowledge converted *to*, rows = converted *from*). Key mechanics:
   - Particles are knowledge units: `kind: "human" | "agent"`, a SECI quadrant (`S/E/C/I`), an ontological `level` 1–4 (individual → group → org → inter-org), and a `corrupted` flag (hallucination = false externalization).
   - Particles advance S → E → C → I → S; a full cycle escalates their level, unless the particle is still corrupted (only feedback with at least one human repairs it). Agents can also skip articulation via "machine transfer".
-  - Simulation parameters (`SimParams`) mirror the ba levers (redundancy, chaos, autonomy) plus feedback rate, machine transfer, and hallucination risk. Live values are kept in refs (`paramsRef` etc.) so the RAF loop reads them without re-rendering; React state mirrors them for the UI. Preserve this ref/state split when modifying the loop.
-- `web/src/components/ConfigControls.tsx` — Copy link / Export JSON / Import JSON buttons. Every whole-configuration change (preset button, shared link, imported file) goes through `applyConfig` in `SpiralSimulator.tsx`. The link is read from `window.location.search` in a mount effect on purpose: `useSearchParams` would either fail `next build` (no `Suspense`) or, with one, drop the whole simulator out of the prerendered HTML. Keep `/simulator` as `○ (Static)` in the `next build` route table. These UI paths have no automated test (no DOM framework); when you change them, run the manual browser check in `docs/superpowers/plans/2026-10-11-share-urls-and-json-export.md` (Task 4).
-- `web/src/components/SecQuadrant.tsx` — SVG SECI quadrant diagram.
-- `web/data/presets.json` — simulator presets (NotCo, Matsushita, siloed org, etc.), each defining initial `SimParams`. Adding a preset means adding an entry here; the `Preset` type is derived from this JSON. Presets are grounded in `research/expansion-research.md` — new presets should cite a real case there. There is a GitHub issue template for preset proposals (`.github/ISSUE_TEMPLATE/simulator-preset.yml`).
+  - Simulation parameters (`SimParams`) mirror the ba levers (redundancy, chaos, autonomy) plus feedback rate, machine transfer, and hallucination risk. Live values are kept in refs (`paramsRef`, `comparisonParamsRef`, `seedRef`, `runsRef`) so the loop and in-flight file imports read them without re-rendering; React state mirrors them for the UI. Preserve this ref/state split when modifying the loop.
+  - Every change to levers, preset or seed goes through `resetWith`, which starts both runs afresh and bumps `generationRef`; a file import that finishes after a newer change is discarded by that counter.
+- `SimulationCanvas.tsx` (drawing, reads the palette from the CSS tokens), `HistoryChart.tsx`, `ParticleInspector.tsx`, and `GuidedWorkshop.tsx` (the simulator's three-step predict/observe/compare prompt; its notes live in memory only).
+- `ConfigControls.tsx` — Copy link / Export JSON / Import JSON buttons. The link is read from `window.location.search` in a mount effect in `SpiralSimulator.tsx` on purpose: `useSearchParams` would either fail `next build` (no `Suspense`) or, with one, drop the whole simulator out of the prerendered HTML. Keep every route as `○ (Static)` in the `next build` route table.
+- `WorkshopDraft.tsx` — the `/workshop` form (manual knowledge-transfer capture and review, labels in English and Japanese side by side). Nothing leaves the browser; saving to localStorage is explicit and needs the privacy acknowledgement. Not to be confused with `GuidedWorkshop.tsx`.
+- `SecQuadrant.tsx` — SVG SECI quadrant diagram on the landing page.
+
+Data and tests:
+
+- `web/data/presets.json` — simulator presets (NotCo, Matsushita, siloed org, etc.), each defining initial `SimParams`. Adding a preset means adding an entry here, and a Japanese entry in `japanesePresets` in `simulator-copy.ts`. Presets are grounded in `research/expansion-research.md` — new presets should cite a real case there. There is a GitHub issue template for preset proposals (`.github/ISSUE_TEMPLATE/simulator-preset.yml`).
+- The UI paths (share link, import/export, comparison, language switch, the workshop form) are covered by the Playwright specs in `web/tests/e2e/`. When you change one, extend the matching spec rather than relying on a manual check.
 
 ## Domain vocabulary
 
