@@ -32,26 +32,34 @@ GitHub's private vulnerability reporting:
 You can expect an initial response within a week. Once a fix ships, the report
 will be credited (unless you prefer to remain anonymous).
 
-## Dependency advisory mitigation
+## Response headers
 
-- **`minimatch` GHSA-g3hv-75wg-m249 (moderate, build-time only).**
-  `npm ci` runs `web/scripts/patch-minimatch.mjs`, backporting the expansion limit
-  and large-set comparison guard from
-  [upstream commit 77a0f5c](https://github.com/isaacs/minimatch/commit/77a0f5c)
-  to both the CommonJS and ESM entry points of the installed minimatch 10.2.6.
-  The default expansion limit is lowered from upstream's 100,000 to 1,000:
-  compiling 100,000 generated patterns still consumed excessive memory in the
-  regression test. Explicit `braceExpandMax` options retain upstream behavior.
-  Source hashes and installed versions are checked; an unexpected dependency
-  update fails installation and requires reassessment. Tests exercise the installed
-  entry points with hostile patterns in time- and memory-limited subprocesses.
-  Minimatch 3.1.5, used by ESLint and its plugins, has no affected
-  `firstPhasePreProcess` implementation and does not need this backport.
-  Registry audits still flag both versions because they cannot see local patches
-  and the advisory's range includes v3. Do not suppress the audit or force v11
-  onto v3 consumers. Remove the backport once compatible upstream consumers use
-  a patched release. Installs with `--ignore-scripts` do not apply the mitigation;
-  run `node scripts/patch-minimatch.mjs` from `web/` before using tooling in that case.
-- **Dev dependencies carry advisories; the shipped bundle does not.**
-  `npm audit --omit=dev` reports zero. The application ships only `next`,
-  `react` and `react-dom`; everything else is build and lint tooling.
+`web/next.config.ts` sends a Content-Security-Policy and related headers
+(`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
+`Cross-Origin-Opener-Policy`, `Permissions-Policy`) on every route. The policy
+restricts scripts, styles, images and connections to the site's own origin,
+forbids framing and form posts, and is checked in the browser tests
+(`web/tests/e2e/security-headers.spec.ts`).
+
+Known limits, stated so they are not mistaken for guarantees:
+
+- `script-src` and `style-src` allow `'unsafe-inline'`. Removing it needs a
+  per-request nonce, which would stop the routes from being prerendered. An
+  injected inline script would therefore still run; what the policy takes away
+  is its ability to load code from, or send data to, another origin by fetch,
+  XHR, WebSocket, beacon or form post. It does not stop a script from
+  navigating the page to another site.
+- The headers come from the Next.js server. A static export
+  (`output: "export"`, see `DEPLOYMENT.md`) does not carry them; set the
+  equivalent headers at the static host.
+
+## Dependencies
+
+- `npm audit` and `npm audit --omit=dev` both reported zero advisories when
+  this section was last updated (2026-12-24). That is a point-in-time result,
+  not a standing guarantee: rerun them before relying on it.
+- The application ships only `next`, `react` and `react-dom`; everything else
+  is build, lint and test tooling.
+- This repository defines no install script of its own. An earlier local backport for
+  `minimatch` (GHSA-g3hv-75wg-m249), applied by a `postinstall` hook, was
+  removed once `typescript-eslint` moved to a patched `minimatch` release.
