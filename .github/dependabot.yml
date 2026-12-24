@@ -7,6 +7,12 @@ updates:
     ignore:
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # eslint-config-next bundles plugins whose declared peer range stops at
+      # ESLint 9, so ESLint 10 fails `npm ci --strict-peer-deps` even though it
+      # lints cleanly (see "On ESLint 9" in CONTRIBUTING.md). Remove this entry
+      # once those plugins declare ESLint 10 support.
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         update-types:
