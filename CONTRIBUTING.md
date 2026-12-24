@@ -34,6 +34,14 @@ and `eslint-plugin-react` — whose declared peer range stops at 9, so
 publish ESLint 10 support. Moving early would trade a working peer graph for one
 fewer dev advisory, which is not a trade worth making.
 
+**On TypeScript 6.** TypeScript 7 typechecks, tests and builds this codebase
+cleanly, but `typescript-eslint` and `eslint-config-next` both declare
+`typescript >=4.8.4 <6.1.0`. With TypeScript 7, `npm run lint` throws
+("typescript-eslint does not support TS 7.0"), `npm ci --strict-peer-deps` fails,
+and plain `npm ci` fails outright on npm 10. We stay on the newest 6.0 release
+until those packages accept a newer TypeScript; Dependabot is told to hold
+anything from 6.1 up (`.github/dependabot.yml`).
+
 ## Ways to contribute
 
 ### 1. Submit a simulator preset (no coding required)

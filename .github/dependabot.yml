@@ -13,6 +13,13 @@ updates:
       # once those plugins declare ESLint 10 support.
       - dependency-name: "eslint"
         update-types: ["version-update:semver-major"]
+      # typescript-eslint and eslint-config-next both declare
+      # `typescript >=4.8.4 <6.1.0`. TypeScript 7 compiles this codebase, but
+      # lint throws on it and `npm ci --strict-peer-deps` fails (see "On
+      # TypeScript 6" in CONTRIBUTING.md). Remove this entry once those
+      # packages accept a newer TypeScript.
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
     groups:
       minor-and-patch:
         update-types:
