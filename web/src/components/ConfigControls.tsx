@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useRef, type ChangeEvent } from "react";
-import { buildShareUrl, exportConfig } from "../lib/sim-config";
-import { importChosenFile } from "../lib/import-flow";
 import { buildReplayUrl, exportReplay, importRunFile } from "../lib/run-config";
 import { translate, type Locale } from "../lib/simulator-copy";
 import type { SimParams } from "../lib/spiral-engine";
@@ -15,18 +13,15 @@ export interface ConfigNotice {
 interface ConfigControlsProps {
   /** Reads the params the simulation is actually running (the parent's paramsRef.current). */
   getParams: () => SimParams;
-  /** Applies a whole configuration through the same path the preset buttons use. */
-  onApply: (next: SimParams, message: string) => void;
+  getSeed: () => number;
+  /** Changes whenever levers, preset or seed change; an import started before a change is discarded. */
+  getGeneration: () => number;
+  /** Starts a fresh run from an imported file. */
+  onApplyReplay: (next: SimParams, seed: number, message: string) => void;
   onNotice: (kind: ConfigNotice["kind"], text: string) => void;
   notice: ConfigNotice | null;
-  getSeed?: () => number;
   locale?: Locale;
-  generation?: number;
-  getGeneration?: () => number;
-  onApplyReplay?: (next: SimParams, seed: number, message: string) => void;
 }
-
-const EXPORT_FILENAME = "spiral-lab-config.json";
 
 function downloadText(filename: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
@@ -39,7 +34,7 @@ function downloadText(filename: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export default function ConfigControls({ getParams, onApply, onNotice, notice, getSeed, locale = "en", generation = 0, getGeneration, onApplyReplay }: ConfigControlsProps) {
+export default function ConfigControls({ getParams, getSeed, getGeneration, onApplyReplay, onNotice, notice, locale = "en" }: ConfigControlsProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const t = (key: string) => translate(locale, key);
   // Monotonic guard for overlapping imports: only the most recently chosen file
@@ -56,7 +51,7 @@ export default function ConfigControls({ getParams, onApply, onNotice, notice, g
   );
 
   const copyLink = async () => {
-    const link = getSeed ? buildReplayUrl(window.location.href, getParams(), getSeed()) : buildShareUrl(window.location.href, getParams());
+    const link = buildReplayUrl(window.location.href, getParams(), getSeed());
     // Put the configuration in the address bar too: a reload keeps it, and if the
     // clipboard is blocked the user can still copy it from there. replaceState, not
     // pushState: this is not a navigation, and Back should not step through snapshots.
@@ -65,12 +60,12 @@ export default function ConfigControls({ getParams, onApply, onNotice, notice, g
       await navigator.clipboard.writeText(link);
       onNotice("ok", t("copied"));
     } catch {
-      onNotice("error", locale === "ja" ? "クリップボードにアクセスできません。アドレスバーのリンクをコピーしてください。" : "Could not reach the clipboard. Copy the link from the address bar.");
+      onNotice("error", t("clipboardFailed"));
     }
   };
 
   const exportJson = () => {
-    downloadText(getSeed ? "spiral-lab-replay.json" : EXPORT_FILENAME, getSeed ? exportReplay(getParams(), getSeed()) : exportConfig(getParams()));
+    downloadText("spiral-lab-replay.json", exportReplay(getParams(), getSeed()));
     onNotice("ok", t("exported"));
   };
 
@@ -79,27 +74,19 @@ export default function ConfigControls({ getParams, onApply, onNotice, notice, g
     const file = input.files?.[0];
     input.value = ""; // lets the same file be chosen again after it is edited
     if (!file) return;
-    if (getSeed && onApplyReplay) {
-      const ticket = ++importSeqRef.current;
-      const startGeneration = getGeneration?.() ?? generation;
-      void importRunFile(file, getSeed(), {
-        isCurrent: () => ticket === importSeqRef.current && startGeneration === (getGeneration?.() ?? generation),
-        reject: () => onNotice("error", locale === "ja" ? "設定を読み込めません。対応する形式・バージョン・シード・値と、4 KB以下のファイルサイズを確認してください。" : "Could not import. Check the file format, version, seed, lever values, and 4 KB size limit."),
-        apply: (params, seed) => onApplyReplay(params, seed, t("imported")),
-      }).catch((error: unknown) => console.error("Replay import failed unexpectedly:", error));
-      return;
-    }
-    // The sequencing rules live in importChosenFile so they can be tested without a DOM.
-    void importChosenFile(file, {
-      takeTicket: () => ++importSeqRef.current,
-      isCurrent: (ticket) => ticket === importSeqRef.current,
-      reject: (message) => onNotice("error", message),
-      apply: onApply,
+    // The ticket is claimed before the file is looked at: a selection that is then
+    // rejected is still the user's newest choice and supersedes any older read.
+    const ticket = ++importSeqRef.current;
+    const startGeneration = getGeneration();
+    void importRunFile(file, getSeed(), {
+      isCurrent: () => ticket === importSeqRef.current && startGeneration === getGeneration(),
+      reject: () => onNotice("error", t("importFailed")),
+      apply: (params, seed) => onApplyReplay(params, seed, t("imported")),
     }).catch((error: unknown) => {
-      // Only a throwing sink callback reaches here — read failures and invalid
-      // configurations are reported through `reject`. Log rather than call
-      // onNotice, which may be the callback that just threw.
-      console.error("Configuration import failed unexpectedly:", error);
+      // Only a throwing sink callback reaches here: read failures and invalid files
+      // are reported through `reject`. Log rather than call onNotice, which may be
+      // the callback that just threw.
+      console.error("Replay import failed unexpectedly:", error);
     });
   };
 
