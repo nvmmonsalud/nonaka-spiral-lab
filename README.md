@@ -34,8 +34,11 @@ stalls, the green-milk context failure — then tune the levers:
 
 - Green particles = human knowledge · Orange = agent (machine) knowledge
 - Red = corrupted (false externalization) · Dashed ring = level 3+ knowledge
-- Each uncorrupted full SECI cycle escalates one ontological level (individual → group → org → inter-org).
-  A machine transfer also escalates an agent one level without a cycle; the simulator counts cycles and transfers separately
+- Knowledge climbs the ontological levels (individual → group → org → inter-org) by completing clean full SECI
+  cycles: one to reach the group, three more to reach the organization, six more to cross organizations.
+  A machine transfer counts toward the next level like a cycle, without leaving its quadrant; the simulator
+  counts cycles and transfers separately
+- Knowledge that becomes corrupted falls back one level and starts that level again
 
 The simulator also supports reproducible workshop experiments:
 

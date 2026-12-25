@@ -24,6 +24,7 @@ export interface Particle {
   vx: number;
   vy: number;
   corrupted: boolean;
+  progress: number; // clean cycles and transfers completed at the current level
   size: number;
   cooldown: number; // seconds until this particle may convert again
 }
@@ -55,6 +56,12 @@ export interface QuadrantDef {
 }
 
 export const MAX_LEVEL = 4;
+/**
+ * Clean cycles (or machine transfers) knowledge must complete at a level before it
+ * reaches the next one, indexed by the current level. Each wider community takes
+ * more turns of the spiral to reach than the last. Level 4 is the top, so it has no entry.
+ */
+export const CYCLES_TO_ESCALATE: Readonly<Record<number, number>> = { 1: 1, 2: 3, 3: 6 };
 export const COOLDOWN_MIN = 1.5;
 export const COOLDOWN_JITTER = 1.0;
 
@@ -82,6 +89,7 @@ export function createParticle(id: number, kind: Particle["kind"], rng: Rng = Ma
     vx: 0,
     vy: 0,
     corrupted: false,
+    progress: 0,
     size: (kind === "human" ? 7 : 8) + rng() * 3,
     cooldown: rng() * COOLDOWN_MIN, // stagger first conversions
   };
@@ -92,10 +100,32 @@ export function convertChance(p: SimParams): number {
   return clamp(raw, 0.15, 0.95);
 }
 
-/** Raises the level and scores it. The caller records whether a cycle or a transfer earned it. */
-function levelUp(pt: Particle, out: ConvertOutcome) {
-  pt.level = clamp(pt.level + 1, 1, MAX_LEVEL);
+/**
+ * Records one clean cycle or transfer. Knowledge escalates once it has completed
+ * enough of them at its current level; every one scores at the level it ends on.
+ * Returns whether the level rose.
+ */
+function advance(pt: Particle, out: ConvertOutcome): boolean {
+  pt.progress += 1;
+  const escalated = pt.level < MAX_LEVEL && pt.progress >= CYCLES_TO_ESCALATE[pt.level];
+  if (escalated) {
+    pt.level += 1;
+    pt.progress = 0;
+  }
   out.score += pt.level * 10;
+  return escalated;
+}
+
+/**
+ * Marks knowledge as corrupted. Newly corrupted knowledge loses its standing with
+ * the widest community that held it: it falls back one level and starts that level
+ * again. Knowledge that is already corrupted has nothing further to lose.
+ */
+function corrupt(pt: Particle) {
+  if (pt.corrupted) return;
+  pt.corrupted = true;
+  pt.level = Math.max(1, pt.level - 1);
+  pt.progress = 0;
 }
 
 /** One SECI conversion attempt. Mutates `pt`; reports what happened. */
@@ -105,12 +135,13 @@ export function convertParticle(pt: Particle, p: SimParams, rng: Rng = Math.rand
 
   // Hallucination risk: agent output may be false externalization
   if (pt.kind === "agent" && pt.quad === "E" && rng() < p.hallucinationRisk) {
-    pt.corrupted = true;
+    const level = pt.level; // the level the knowledge held when it was falsified
+    corrupt(pt);
     out.result = "stall";
     out.events.push({
       msg:
-        pt.level >= 3
-          ? `False externalization: an agent at level ${pt.level} produced hallucinated knowledge.`
+        level >= 3
+          ? `False externalization: an agent at level ${level} produced hallucinated knowledge.`
           : "An agent hallucinated during externalization.",
       kind: "bad",
     });
@@ -119,7 +150,7 @@ export function convertParticle(pt: Particle, p: SimParams, rng: Rng = Math.rand
 
   // Green-milk style context failure when ba redundancy is very low
   if (pt.quad === "C" && p.baRedundancy < 0.25 && rng() < 0.35) {
-    pt.corrupted = true;
+    corrupt(pt);
     out.result = "stall";
     out.events.push({
       msg: "Context failure: combined knowledge without shared meaning (green milk).",
@@ -156,9 +187,9 @@ export function convertParticle(pt: Particle, p: SimParams, rng: Rng = Math.rand
       });
       return out;
     }
-    levelUp(pt, out);
+    const escalated = advance(pt, out);
     out.transfers += 1;
-    if (pt.level >= MAX_LEVEL && rng() < 0.2) {
+    if (escalated && pt.level === MAX_LEVEL) {
       out.events.push({
         msg: "Machine transfer: tacit machine knowledge crossed the organizational boundary.",
         kind: "ok",
@@ -177,10 +208,10 @@ export function convertParticle(pt: Particle, p: SimParams, rng: Rng = Math.rand
     out.events.push({ msg: "Feedback loop: a human judgment corrected corrupted knowledge.", kind: "ok" });
   }
   if (next === "S" && !pt.corrupted) {
-    // Full cycle complete → escalate ontological level
-    levelUp(pt, out);
+    // Full cycle complete: one step toward the next ontological level
+    const escalated = advance(pt, out);
     out.cycles += 1;
-    if (pt.level >= 2 && rng() < 0.15) {
+    if (escalated) {
       out.events.push({ msg: `Knowledge escalated to level ${pt.level} (${pt.kind}).`, kind: "info" });
     }
   }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   COOLDOWN_MIN,
+  CYCLES_TO_ESCALATE,
   NEXT_QUADRANT,
   QUADRANTS,
   convertChance,
@@ -73,13 +74,58 @@ describe("convertParticle", () => {
 
   it("escalates level and scores on a full cycle", () => {
     const pt = make("human", "I");
-    const out = convertParticle(pt, P, scripted(0, 0.99));
+    const out = convertParticle(pt, P, scripted(0));
     expect(pt.quad).toBe("S");
     expect(pt.level).toBe(2);
     expect(out.cycles).toBe(1);
     expect(out.transfers).toBe(0);
     expect(out.score).toBe(20);
-    expect(out.events).toHaveLength(0);
+    expect(out.events.map((event) => event.msg)).toEqual(["Knowledge escalated to level 2 (human)."]);
+  });
+
+  it("needs more clean cycles to reach each wider level", () => {
+    expect(CYCLES_TO_ESCALATE).toEqual({ 1: 1, 2: 3, 3: 6 });
+    const pt = make("human", "I", 2);
+    const cycle = () => {
+      pt.quad = "I";
+      return convertParticle(pt, P, scripted(0));
+    };
+    for (const progress of [1, 2]) {
+      const out = cycle();
+      expect(pt.level).toBe(2);
+      expect(pt.progress).toBe(progress);
+      // A cycle that does not escalate still counts and scores at the level held.
+      expect(out).toMatchObject({ cycles: 1, score: 20, events: [] });
+    }
+    expect(cycle()).toMatchObject({ cycles: 1, score: 30 });
+    expect(pt.level).toBe(3);
+    expect(pt.progress).toBe(0);
+  });
+
+  it("drops newly corrupted knowledge one level and restarts that level", () => {
+    const pt = make("agent", "E", 3);
+    pt.progress = 4;
+    const out = convertParticle(pt, { ...P, hallucinationRisk: 1 }, scripted(0, 0));
+    expect(pt).toMatchObject({ corrupted: true, level: 2, progress: 0, quad: "E" });
+    // The event reports the level the knowledge held when it was falsified.
+    expect(out.events[0].msg).toMatch(/at level 3/);
+    // Already corrupted knowledge has nothing further to lose.
+    convertParticle(pt, { ...P, hallucinationRisk: 1 }, scripted(0, 0));
+    expect(pt.level).toBe(2);
+    const floor = make("human", "C");
+    convertParticle(floor, { ...P, baRedundancy: 0.1 }, scripted(0, 0));
+    expect(floor).toMatchObject({ corrupted: true, level: 1 });
+  });
+
+  it("reports a machine transfer that reaches the inter-organizational level", () => {
+    const pt = make("agent", "S", 3);
+    pt.progress = 5;
+    const out = convertParticle(pt, { ...P, machineTransfer: 0.9 }, scripted(0, 0));
+    expect(pt.level).toBe(4);
+    expect(out.transfers).toBe(1);
+    expect(out.events[0].msg).toMatch(/crossed the organizational boundary/);
+    // At the top level a transfer still counts and scores, without a new event.
+    expect(convertParticle(pt, { ...P, machineTransfer: 0.9 }, scripted(0, 0))).toMatchObject({ transfers: 1, score: 40, events: [] });
   });
 
   it("stalls without moving when the roll fails", () => {
@@ -172,8 +218,9 @@ describe("convertParticle", () => {
 
   it("caps level at 4", () => {
     const pt = make("human", "I", 4);
-    convertParticle(pt, P, scripted(0, 0.99));
+    const out = convertParticle(pt, P, scripted(0));
     expect(pt.level).toBe(4);
+    expect(out).toMatchObject({ cycles: 1, score: 40, events: [] });
   });
 });
 

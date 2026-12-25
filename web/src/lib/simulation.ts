@@ -4,7 +4,7 @@ import {
   type ConvertResult, type LevelCounts, type Particle, type SimEvent, type SimParams,
 } from "./spiral-engine";
 
-export const ENGINE_VERSION = "3";
+export const ENGINE_VERSION = "4";
 export const DEFAULT_SEED = 42;
 export const TICKS_PER_SECOND = 60;
 

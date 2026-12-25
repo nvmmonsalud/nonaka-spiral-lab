@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import presetsData from "../data/presets.json";
 import { PARAM_KEYS, PARAM_SPECS } from "../src/lib/sim-config";
+import { createSimulation, stepSimulation, TICKS_PER_SECOND } from "../src/lib/simulation";
 import { convertChance } from "../src/lib/spiral-engine";
 
 describe("presets.json", () => {
@@ -37,6 +38,24 @@ describe("presets.json", () => {
     for (const p of presetsData.presets) {
       if (p.id !== "siloed") expect(chance(p.id)).toBeGreaterThan(siloed);
     }
+  });
+
+  it("keeps the presets apart on mean level after five simulated minutes", () => {
+    const seeds = [42, 7, 1234];
+    const meanAt300 = (id: string) => {
+      const initial = presetsData.presets.find((p) => p.id === id)!.initial;
+      const levels = seeds.map((seed) => stepSimulation(createSimulation(initial, seed), 300 * TICKS_PER_SECOND).history.at(-1)!.meanLevel);
+      return levels.reduce((sum, level) => sum + level, 0) / levels.length;
+    };
+    const means = Object.fromEntries(presetsData.presets.map((p) => [p.id, meanAt300(p.id)]));
+    // No preset may sit at the ceiling: a saturated level panel cannot be compared.
+    for (const [id, mean] of Object.entries(means)) expect(mean, id).toBeLessThan(4);
+    // The two failure presets stay near the individual level, well below NotCo.
+    expect(means.siloed).toBeLessThan(2);
+    expect(means["green-milk"]).toBeLessThan(2);
+    expect(means.notco).toBeGreaterThan(3);
+    // Error-prone machine transfer holds the AI-native org below the human-reviewed spiral.
+    expect(means["ai-native"]).toBeLessThan(means.notco);
   });
 
   it("does not claim the siloed spiral stalls at one quadrant (the engine has no such rule)", () => {
