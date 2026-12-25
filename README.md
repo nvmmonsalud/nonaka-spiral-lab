@@ -15,6 +15,7 @@ a third kind of knowledge that is portable at software speed.
 
 - **App:** https://nonaka-spiral-lab.vercel.app
 - **Simulator:** run knowledge through the spiral, tune ba conditions, watch it escalate or stall
+- **Manual workshop:** capture and review a knowledge-transfer case with synthetic examples, in English and Japanese; nothing leaves the browser
 - **Research:** the matrix, seven real-world cases, and the SECI-as-architecture design principle
 
 ## The interactive simulator
@@ -101,9 +102,9 @@ npm run dev
 # → http://localhost:3000
 ```
 
-To verify locally, run `npm test`, `npm run lint`, `npm run typecheck` and
-`npm run build` from `web/`. Browser checks use the production build:
-`npx playwright install chromium`, then `npm run test:e2e`.
+To verify locally, run `npm run lint`, `npm run typecheck`, `npm test` and
+`npm run build` from `web/`, then the browser tests, which use that production
+build: `npx playwright install chromium`, then `npm run test:e2e`. CI runs all five.
 
 ## Deploy your own
 
@@ -126,18 +127,20 @@ Contributions are welcome — you don't need to write code:
 - **Improve the research** — corrections and new case studies for the paper and
   corpus in `research/` and `results/`.
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup and conventions, and join
-[Discussions](https://github.com/nvmmonsalud/nonaka-spiral-lab/discussions) for
-questions and preset ideas.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup and conventions, and
+[open an issue](https://github.com/nvmmonsalud/nonaka-spiral-lab/issues/new/choose) for questions and preset ideas.
 
 ## Repo structure
 
 ```
 ├── web/                    # Next.js app
-│   ├── src/app/            # routes: /, /simulator, /research
-│   ├── src/components/     # SpiralSimulator (canvas), ConfigControls, SecQuadrant (SVG)
-│   ├── src/lib/            # spiral-engine (model), sim-config (link + file codec)
-│   └── data/presets.json   # simulator presets
+│   ├── src/app/            # routes: /, /simulator, /workshop, /research
+│   ├── src/components/     # SpiralSimulator and its panels, WorkshopDraft, SecQuadrant (SVG)
+│   ├── src/lib/            # spiral-engine (rules), simulation (seeded run), sim-config and
+│   │                       # run-config (link + file codecs), simulator-copy (EN/JA), workshop/draft
+│   ├── data/presets.json   # simulator presets
+│   └── tests/              # Vitest unit tests; Playwright browser tests in tests/e2e/
+├── docs/                   # audit, pilot kit, historical plans
 ├── research/               # source registry + expansion research
 ├── results/                # paper, theory brief, matrix, case studies
 └── artifacts/              # standalone HTML presentation
