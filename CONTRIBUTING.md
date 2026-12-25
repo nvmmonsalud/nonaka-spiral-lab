@@ -25,10 +25,11 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
+npm run test:e2e   # browser tests against the build; first time: npx playwright install chromium
 ```
 
 **On ESLint 9.** ESLint 10 lints this codebase cleanly, but `eslint-config-next`
-16.4.3 bundles three plugins — `eslint-plugin-import`, `eslint-plugin-jsx-a11y`
+bundles three plugins — `eslint-plugin-import`, `eslint-plugin-jsx-a11y`
 and `eslint-plugin-react` — whose declared peer range stops at 9, so
 `npm ci --strict-peer-deps` fails on the upgrade. We stay on 9 until those plugins
 publish ESLint 10 support. Moving early would trade a working peer graph for one
@@ -82,11 +83,11 @@ additional sources, and new case studies are welcome — cite your sources.
 
 1. Fork the repo and create a branch from `main`.
 2. Make your change; keep PRs small and focused.
-3. Ensure `lint`, `typecheck`, `test`, and `build` pass locally — CI runs the same
-   checks on every PR and must be green.
+3. Ensure `lint`, `typecheck`, `test`, `build` and `test:e2e` pass locally — CI runs
+   the same five checks on every PR and must be green.
 4. Open a PR against `main`. The maintainer ([@nvmmonsalud](https://github.com/nvmmonsalud))
-   reviews all external PRs. (The maintainer may push directly to `main`;
-   external contributions always go through PRs.)
+   reviews all external PRs. Nothing reaches `main` without a passing `build`
+   check, the maintainer's changes included.
 
 ## Code style
 
@@ -104,4 +105,4 @@ additional sources, and new case studies are welcome — cite your sources.
 
 ## Questions?
 
-Open a thread in [GitHub Discussions](https://github.com/nvmmonsalud/nonaka-spiral-lab/discussions).
+[Open an issue](https://github.com/nvmmonsalud/nonaka-spiral-lab/issues/new/choose) — a blank issue is fine for a question.

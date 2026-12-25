@@ -1,5 +1,7 @@
 # 📈 Knowledge Spiral Lab — Growth Plan
 
+> **Historical snapshot:** This document records the plan as it stood when it was written. Its status boxes were never kept up to date: several unchecked items have shipped, and others were dropped. It is not a current plan. For the current state see `README.md`, `docs/audit/` and `docs/milestones.md`.
+
 > **Goal:** Build a thriving open-source community around the SECI × AI interactive simulator and graduate to the Claude for OSS program within 6 months.
 
 ---

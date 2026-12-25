@@ -1,5 +1,7 @@
 # Nonaka × AI: Knowledge Creation in the Age of LLMs & Agentic AI
 
+> **Historical snapshot:** This document records the plan as it stood when it was written. Its status boxes were never kept up to date: several unchecked items have shipped, and others were dropped. It is not a current plan. For the current state see `README.md`, `docs/audit/` and `docs/milestones.md`.
+
 > **Lab project:** Re-examining Ikujiro Nonaka & Hirotaka Takeuchi's knowledge-creation
 > theory (SECI model, Ba, knowledge spiral, tacit/explicit knowledge) in the age of
 > LLMs, AI, and agentic AI — and mapping its real-world applications and use cases.
