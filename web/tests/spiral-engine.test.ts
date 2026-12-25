@@ -77,6 +77,7 @@ describe("convertParticle", () => {
     expect(pt.quad).toBe("S");
     expect(pt.level).toBe(2);
     expect(out.cycles).toBe(1);
+    expect(out.transfers).toBe(0);
     expect(out.score).toBe(20);
     expect(out.events).toHaveLength(0);
   });
@@ -118,13 +119,14 @@ describe("convertParticle", () => {
     expect(out.events[0].msg).toMatch(/green milk/);
   });
 
-  it("lets agents transfer knowledge without changing quadrant", () => {
+  it("counts a machine transfer as a transfer, not as a SECI cycle", () => {
     const pt = make("agent", "S");
     const out = convertParticle(pt, { ...P, machineTransfer: 0.9 }, scripted(0, 0));
     expect(out.result).toBe("transfer");
     expect(pt.quad).toBe("S");
     expect(pt.level).toBe(2);
-    expect(out.cycles).toBe(1);
+    expect(out.cycles).toBe(0);
+    expect(out.transfers).toBe(1);
     expect(out.score).toBe(20);
   });
 
@@ -140,6 +142,7 @@ describe("convertParticle", () => {
     expect(pt.quad).toBe("C");
     expect(pt.corrupted).toBe(true);
     expect(out.cycles).toBe(0);
+    expect(out.transfers).toBe(0);
     expect(out.score).toBe(0);
   });
 

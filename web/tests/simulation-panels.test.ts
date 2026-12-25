@@ -5,7 +5,7 @@ import HistoryChart from "../src/components/HistoryChart";
 import ParticleInspector from "../src/components/ParticleInspector";
 import type { HistorySample } from "../src/lib/simulation";
 
-const sample: HistorySample = { tick: 0, time: 0, score: 0, cycles: 0, failures: 0, corrupted: 0, repairs: 0, meanLevel: 1, l1: 0, l2: 0, l3: 0, l4: 0 };
+const sample: HistorySample = { tick: 0, time: 0, score: 0, cycles: 0, transfers: 0, failures: 0, corrupted: 0, repairs: 0, meanLevel: 1, l1: 0, l2: 0, l3: 0, l4: 0 };
 
 describe("history and inspector text alternatives", () => {
   it("renders a chart with an accessible name, values and CSV action", () => {
