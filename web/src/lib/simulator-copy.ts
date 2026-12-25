@@ -1,5 +1,6 @@
 import presets from "../../data/presets.json";
-import type { SimulationEvent } from "./simulation";
+import type { ImportFailure, ImportFailureCode } from "./run-config";
+import { ENGINE_VERSION, type SimulationEvent } from "./simulation";
 
 export type Locale = "en" | "ja";
 export type CopyKey = string;
@@ -12,7 +13,7 @@ const en = {
   score: "Score", cycles: "Cycles", transfers: "Transfers", failures: "Failures", repairs: "Repairs", corrupted: "Corrupted", meanLevel: "Mean level", individual: "Individual", group: "Group", organization: "Organization", interOrganization: "Inter-organization",
   socialization: "Socialization", externalization: "Externalization", combination: "Combination", internalization: "Internalization", tacit: "Tacit", explicit: "Explicit",
   history: "History", historyDescription: "Track how the spiral changes over time.", rollingHistory: "History shows a rolling window of up to 600 samples.", exportCsv: "Export CSV", inspector: "Particle inspector", selectParticle: "Select a particle to inspect it.", noParticles: "No particles in this run.", particle: "Particle", human: "Human", agent: "Agent", quadrant: "Quadrant", level: "Level", levelProgress: "Progress to next level", topLevel: "Top level reached", status: "Status", healthy: "Healthy", lastTransition: "Last transition", noTransition: "No transition yet", eventLog: "Event log", noEvents: "No events yet.",
-  copyLink: "Copy link", exportJson: "Export JSON", importJson: "Import JSON", copied: "Link copied.", clipboardFailed: "Could not reach the clipboard. Copy the link from the address bar.", exported: "Configuration exported.", imported: "Configuration imported.", importFailed: "Could not import. Check the file format, version, seed, lever values, and 4 KB size limit.", invalidSeed: "Enter a valid seed.", home: "Home", manualWorkshop: "Manual Workshop", research: "Research", preset: "Preset", seconds: "seconds", running: "Running", paused: "Paused",
+  copyLink: "Copy link", exportJson: "Export JSON", importJson: "Import JSON", copied: "Link copied.", clipboardFailed: "Could not reach the clipboard. Copy the link from the address bar.", exported: "Configuration exported.", imported: "Configuration imported.", importTooLarge: "Could not import: the file is larger than 4 KB, so it is not a Spiral Lab file.", importUnreadable: "Could not import: the file could not be read.", importNotJson: "Could not import: the file is not valid JSON.", importRepeatedKey: "Could not import: the file repeats a key, so its values are ambiguous.", importNotReplay: "Could not import: this is not a Spiral Lab replay or configuration file.", importFormatVersion: "Could not import: file format version {found} is not supported.", importEngineVersion: "Could not import: this replay was saved by engine version {found}, and this simulator runs version {current}. A replay only reproduces on the engine that saved it. Set the same levers and seed by hand to start a comparable run.", importUnknownField: "Could not import: the file contains a field this simulator does not know.", importSeed: "Could not import: the seed must be a whole number from 0 to 4294967295.", importLevers: "Could not import: a lever is missing or out of range ({found}).", invalidSeed: "Enter a valid seed.", home: "Home", manualWorkshop: "Manual Workshop", research: "Research", preset: "Preset", seconds: "seconds", running: "Running", paused: "Paused",
   exportCsvHint: "CSV includes the retained rolling history.", transitionOk: "Converted", transitionStall: "Stalled", transitionRegress: "Regressed", transitionTransfer: "Machine transfer",
   workshopTitle: "Guided workshop", workshopOpen: "Start workshop", workshopExit: "Exit workshop", workshopBack: "Back", workshopNext: "Next", workshopNotes: "Your observations (kept only while this page is open)", workshopPredictTitle: "1. Predict a bottleneck", workshopPredictPrompt: "Choose a starting preset and predict where knowledge might stall. Which condition might explain it?", workshopObserveTitle: "2. Observe and inspect", workshopObservePrompt: "Run the simulation, watch the history, and inspect a particle. What happened compared with your prediction?", workshopCompareTitle: "3. Change one lever and compare", workshopComparePrompt: "Enable comparison and change one lever yourself. With the same seed, what differs between the runs? Record your interpretation.",
 } satisfies Record<string, string>;
@@ -25,7 +26,7 @@ const ja: Record<keyof typeof en, string> = {
   score: "スコア", cycles: "循環数", transfers: "移転数", failures: "失敗数", repairs: "修復数", corrupted: "破損", meanLevel: "平均レベル", individual: "個人", group: "グループ", organization: "組織", interOrganization: "組織間",
   socialization: "共同化", externalization: "表出化", combination: "連結化", internalization: "内面化", tacit: "暗黙知", explicit: "形式知",
   history: "履歴", historyDescription: "スパイラルの時間変化を確認します。", rollingHistory: "履歴には直近の最大600サンプルを表示します。", exportCsv: "CSVを書き出す", inspector: "粒子の詳細", selectParticle: "粒子を選択して詳細を確認します。", noParticles: "この実行には粒子がありません。", particle: "粒子", human: "人間", agent: "エージェント", quadrant: "象限", level: "レベル", levelProgress: "次のレベルまでの進み", topLevel: "最上位レベルに到達", status: "状態", healthy: "正常", lastTransition: "最後の遷移", noTransition: "遷移はまだありません", eventLog: "イベント履歴", noEvents: "イベントはまだありません。",
-  copyLink: "リンクをコピー", exportJson: "JSONを書き出す", importJson: "JSONを読み込む", copied: "リンクをコピーしました。", clipboardFailed: "クリップボードにアクセスできません。アドレスバーのリンクをコピーしてください。", exported: "設定を書き出しました。", imported: "設定を読み込みました。", importFailed: "設定を読み込めません。対応する形式・バージョン・シード・値と、4 KB以下のファイルサイズを確認してください。", invalidSeed: "有効なシードを入力してください。", home: "ホーム", manualWorkshop: "手動ワークショップ", research: "研究", preset: "プリセット", seconds: "秒", running: "実行中", paused: "停止中",
+  copyLink: "リンクをコピー", exportJson: "JSONを書き出す", importJson: "JSONを読み込む", copied: "リンクをコピーしました。", clipboardFailed: "クリップボードにアクセスできません。アドレスバーのリンクをコピーしてください。", exported: "設定を書き出しました。", imported: "設定を読み込みました。", importTooLarge: "読み込めません：ファイルが4 KBを超えているため、Spiral Labのファイルではありません。", importUnreadable: "読み込めません：ファイルを開けませんでした。", importNotJson: "読み込めません：ファイルが正しいJSONではありません。", importRepeatedKey: "読み込めません：同じキーが重複しており、値を特定できません。", importNotReplay: "読み込めません：Spiral Labのリプレイまたは設定ファイルではありません。", importFormatVersion: "読み込めません：ファイル形式のバージョン {found} には対応していません。", importEngineVersion: "読み込めません：このリプレイはエンジンのバージョン {found} で保存されましたが、このシミュレーターはバージョン {current} です。リプレイは保存時と同じエンジンでのみ再現できます。同じレバーとシードを手動で設定すると、近い条件で実行できます。", importUnknownField: "読み込めません：このシミュレーターが認識できない項目が含まれています。", importSeed: "読み込めません：シードは0から4294967295までの整数にしてください。", importLevers: "読み込めません：レバーの値が不足しているか、範囲外です（{found}）。", invalidSeed: "有効なシードを入力してください。", home: "ホーム", manualWorkshop: "手動ワークショップ", research: "研究", preset: "プリセット", seconds: "秒", running: "実行中", paused: "停止中",
   exportCsvHint: "CSVには保持された直近の履歴が含まれます。", transitionOk: "変換", transitionStall: "停滞", transitionRegress: "後退", transitionTransfer: "機械間移転",
   workshopTitle: "ガイド付きワークショップ", workshopOpen: "ワークショップを始める", workshopExit: "ワークショップを終了", workshopBack: "戻る", workshopNext: "次へ", workshopNotes: "観察メモ（このページを開いている間のみ保持）", workshopPredictTitle: "1. ボトルネックを予測する", workshopPredictPrompt: "開始するプリセットを選び、知識がどこで停滞しそうか予測しましょう。その理由となる条件は何でしょうか。", workshopObserveTitle: "2. 観察して詳しく調べる", workshopObservePrompt: "シミュレーションを実行し、履歴と粒子の詳細を見ましょう。予測と比べて何が起きましたか。", workshopCompareTitle: "3. 一つの条件を変えて比較する", workshopComparePrompt: "比較を有効にして、条件を一つだけ自分で変えましょう。同じシードで実行結果にどんな違いが出ましたか。解釈を記録しましょう。",
 };
@@ -48,6 +49,19 @@ export function getPresetCopy(locale: Locale, id: string): { name: string; tagli
   const preset = presets.presets.find((item) => item.id === id);
   if (locale === "ja" && japanesePresets[id]) return japanesePresets[id];
   return preset ? { name: preset.name, tagline: preset.tagline, description: preset.description } : { name: id, tagline: "", description: "" };
+}
+
+const importFailureKeys: Record<ImportFailureCode, keyof typeof en> = {
+  tooLarge: "importTooLarge", unreadable: "importUnreadable", notJson: "importNotJson", repeatedKey: "importRepeatedKey",
+  notReplay: "importNotReplay", formatVersion: "importFormatVersion", engineVersion: "importEngineVersion",
+  unknownField: "importUnknownField", seed: "importSeed", levers: "importLevers",
+};
+
+/** The reason an import was refused, in the reader's language, with the detail filled in. */
+export function getImportFailureCopy(locale: Locale, failure: ImportFailure): string {
+  return translate(locale, importFailureKeys[failure.code])
+    .replace("{found}", failure.found ?? "?")
+    .replace("{current}", ENGINE_VERSION);
 }
 
 export function getEventCopy(locale: Locale, event: SimulationEvent): string {

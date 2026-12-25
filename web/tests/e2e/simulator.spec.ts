@@ -76,6 +76,14 @@ test("replay imports restore seed and invalid imports preserve the current run",
   await expect(page.getByRole("spinbutton", { name: "Seed", exact: true })).toHaveValue("71");
   await advance(page, 120);
   await page.locator('input[type="file"]').setInputFiles({ name: "bad.json", mimeType: "application/json", buffer: Buffer.from("{}") });
-  await expect(page.getByRole("alert").filter({ hasText: "Could not import" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not import: this is not a Spiral Lab replay or configuration file." })).toBeVisible();
   await expect(page.getByText("Paused · 2.0 seconds", { exact: true })).toBeVisible();
+  // A replay from another engine version says which version saved it and which one is running.
+  const stale = JSON.stringify({ ...JSON.parse(content.toString("utf8")), engineVersion: "2" });
+  await page.locator('input[type="file"]').setInputFiles({ name: "stale.json", mimeType: "application/json", buffer: Buffer.from(stale) });
+  await expect(page.getByRole("alert").filter({ hasText: /saved by engine version 2, and this simulator runs version \d+/ })).toBeVisible();
+  await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("ja");
+  await page.locator('input[type="file"]').setInputFiles({ name: "stale.json", mimeType: "application/json", buffer: Buffer.from(stale) });
+  await expect(page.getByRole("alert").filter({ hasText: "エンジンのバージョン 2 で保存されました" })).toBeVisible();
+  await expect(page.getByText("停止中 · 2.0 秒", { exact: true })).toBeVisible();
 });

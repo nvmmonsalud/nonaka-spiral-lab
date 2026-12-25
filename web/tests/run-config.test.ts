@@ -30,7 +30,7 @@ describe("replay JSON", () => {
 
   it("rejects version 1 engine replays instead of silently changing their trajectories", () => {
     const old = { ...JSON.parse(exportReplay(DEFAULT_PARAMS, 42)), engineVersion: "1" };
-    expect(importReplay(JSON.stringify(old), 42)).toEqual({ ok: false, error: "The replay or engine version is not supported." });
+    expect(importReplay(JSON.stringify(old), 42)).toMatchObject({ ok: false, code: "engineVersion", found: "1" });
   });
 
   it("loads a legacy configuration with the displayed seed", () => {
@@ -47,6 +47,32 @@ describe("replay JSON", () => {
       delete doc[key];
       expect(importReplay(JSON.stringify(doc), 42).ok).toBe(false);
     }
+  });
+
+  it("gives every refusal its own reason code", () => {
+    const valid = JSON.parse(exportReplay(DEFAULT_PARAMS, 42));
+    const code = (text: string) => { const result = importReplay(text, 42); return result.ok ? "ok" : result.code; };
+    const patched = (patch: object) => code(JSON.stringify({ ...valid, ...patch }));
+    expect(code("x".repeat(MAX_JSON_LENGTH + 1))).toBe("tooLarge");
+    expect(code("{")).toBe("notJson");
+    expect(code('{"seed": 1, "seed": 2}')).toBe("repeatedKey");
+    for (const text of ["null", "[]", "{}"]) expect(code(text)).toBe("notReplay");
+    expect(patched({ version: 2 })).toBe("formatVersion");
+    expect(patched({ engineVersion: "future" })).toBe("engineVersion");
+    expect(patched({ unexpected: true })).toBe("unknownField");
+    expect(patched({ seed: -1 })).toBe("seed");
+    expect(patched({ initial: { ...DEFAULT_PARAMS, humans: 13 } })).toBe("levers");
+    // A missing or oversized engine version is reported, shortened, not echoed whole.
+    const withoutEngine = { ...valid };
+    delete withoutEngine.engineVersion;
+    expect(importReplay(JSON.stringify(withoutEngine), 42)).toMatchObject({ code: "engineVersion", found: "none" });
+    expect(importReplay(JSON.stringify({ ...valid, engineVersion: "9".repeat(40) }), 42)).toMatchObject({ found: `${"9".repeat(16)}...` });
+    // The older lever-only file gets the same codes.
+    const legacy = JSON.parse(exportConfig(DEFAULT_PARAMS));
+    const legacyCode = (patch: object) => code(JSON.stringify({ ...legacy, ...patch }));
+    expect(legacyCode({ version: 2 })).toBe("formatVersion");
+    expect(legacyCode({ extra: 1 })).toBe("unknownField");
+    expect(legacyCode({ initial: { ...DEFAULT_PARAMS, agents: -1 } })).toBe("levers");
   });
 
   it("rejects repeated and escaped duplicate keys before JSON collapses them", () => {
@@ -75,7 +101,7 @@ describe("replay file supersession", () => {
     const pending = importRunFile({ size: 100, text: () => text }, 42, {
       isCurrent: () => generation === 1,
       apply: (_params, seed) => { applied.push(seed); },
-      reject: (message) => { errors.push(message); },
+      reject: (failure) => { errors.push(failure.code); },
     });
     generation += 1;
     release(exportReplay(DEFAULT_PARAMS, 777));
@@ -88,7 +114,7 @@ describe("replay file supersession", () => {
     let reads = 0;
     const applied: number[] = [];
     const errors: string[] = [];
-    const sink = { isCurrent: () => true, apply: (_params: typeof DEFAULT_PARAMS, seed: number) => { applied.push(seed); }, reject: (message: string) => { errors.push(message); } };
+    const sink = { isCurrent: () => true, apply: (_params: typeof DEFAULT_PARAMS, seed: number) => { applied.push(seed); }, reject: (failure: { code: string }) => { errors.push(failure.code); } };
     await importRunFile({ size: MAX_JSON_LENGTH + 1, text: async () => { reads++; return ""; } }, 42, sink);
     expect(reads).toBe(0);
     expect(errors).toHaveLength(1);
@@ -107,7 +133,7 @@ describe("replay file supersession", () => {
       return importRunFile(file, 42, {
         isCurrent: () => ticket === newest,
         apply: (_params, seed) => { events.push(`apply:${seed}`); },
-        reject: (message) => { events.push(`reject:${message}`); },
+        reject: (failure) => { events.push(`reject:${failure.code}`); },
       });
     };
     return { choose, events };
@@ -127,7 +153,7 @@ describe("replay file supersession", () => {
     slow.release();
     await first;
     // The last thing the user chose was rejected, so nothing may be applied.
-    expect(events).toEqual(["reject:The file is too large."]);
+    expect(events).toEqual(["reject:tooLarge"]);
   });
 
   it("applies only the newer of two valid selections and ignores a superseded read failure", async () => {
@@ -148,6 +174,6 @@ describe("replay file supersession", () => {
     const { choose, events } = ticketed();
     await choose({ size: 10, text: () => Promise.reject(new Error("boom")) });
     await choose({ size: 2, text: async () => "{}" });
-    expect(events).toEqual(["reject:The file could not be read.", "reject:This is not a Spiral Lab replay file."]);
+    expect(events).toEqual(["reject:unreadable", "reject:notReplay"]);
   });
 });
