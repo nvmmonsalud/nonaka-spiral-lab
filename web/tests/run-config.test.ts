@@ -25,7 +25,7 @@ describe("replay JSON", () => {
   it("round trips the configuration, seed and engine version", () => {
     const text = exportReplay(DEFAULT_PARAMS, 912);
     expect(importReplay(text, 42)).toEqual({ ok: true, value: { params: DEFAULT_PARAMS, seed: 912 } });
-    expect(JSON.parse(text)).toMatchObject({ schema: "nonaka-spiral-lab/run", version: 1, engineVersion: "2", seed: 912 });
+    expect(JSON.parse(text)).toMatchObject({ schema: "nonaka-spiral-lab/run", version: 1, engineVersion: "3", seed: 912 });
   });
 
   it("rejects version 1 engine replays instead of silently changing their trajectories", () => {

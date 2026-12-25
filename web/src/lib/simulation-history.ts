@@ -11,10 +11,10 @@ export function historyToCsv(
   metadata: { seed: number; engineVersion: string },
   comparisonSamples?: readonly HistorySample[],
 ): string {
-  const rows = ["engine_version,seed,run,tick,time_seconds,score,cycles,failures,corrupted,repairs,mean_level,l1,l2,l3,l4"];
+  const rows = ["engine_version,seed,run,tick,time_seconds,score,cycles,failures,corrupted,repairs,mean_level,l1,l2,l3,l4,transfers"];
   for (const [run, history] of [["A", samples], ["B", comparisonSamples ?? []]] as const) {
     for (const s of history) {
-      rows.push([metadata.engineVersion, metadata.seed, run, s.tick, s.time, s.score, s.cycles, s.failures, s.corrupted, s.repairs, s.meanLevel, s.l1, s.l2, s.l3, s.l4].map(csvCell).join(","));
+      rows.push([metadata.engineVersion, metadata.seed, run, s.tick, s.time, s.score, s.cycles, s.failures, s.corrupted, s.repairs, s.meanLevel, s.l1, s.l2, s.l3, s.l4, s.transfers].map(csvCell).join(","));
     }
   }
   return `${rows.join("\n")}\n`;

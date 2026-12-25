@@ -38,7 +38,8 @@ export type ConvertResult = "ok" | "stall" | "regress" | "transfer";
 export interface ConvertOutcome {
   result: ConvertResult;
   events: SimEvent[];
-  cycles: number; // full SECI cycles / machine transfers completed by this conversion
+  cycles: number; // full S → E → C → I traversals completed by this conversion
+  transfers: number; // machine transfers: a level gained without leaving the quadrant
   score: number;
 }
 
@@ -91,15 +92,15 @@ export function convertChance(p: SimParams): number {
   return clamp(raw, 0.15, 0.95);
 }
 
+/** Raises the level and scores it. The caller records whether a cycle or a transfer earned it. */
 function levelUp(pt: Particle, out: ConvertOutcome) {
   pt.level = clamp(pt.level + 1, 1, MAX_LEVEL);
-  out.cycles += 1;
   out.score += pt.level * 10;
 }
 
 /** One SECI conversion attempt. Mutates `pt`; reports what happened. */
 export function convertParticle(pt: Particle, p: SimParams, rng: Rng = Math.random): ConvertOutcome {
-  const out: ConvertOutcome = { result: "ok", events: [], cycles: 0, score: 0 };
+  const out: ConvertOutcome = { result: "ok", events: [], cycles: 0, transfers: 0, score: 0 };
   const success = rng() < convertChance(p);
 
   // Hallucination risk: agent output may be false externalization
@@ -156,6 +157,7 @@ export function convertParticle(pt: Particle, p: SimParams, rng: Rng = Math.rand
       return out;
     }
     levelUp(pt, out);
+    out.transfers += 1;
     if (pt.level >= MAX_LEVEL && rng() < 0.2) {
       out.events.push({
         msg: "Machine transfer: tacit machine knowledge crossed the organizational boundary.",
@@ -177,6 +179,7 @@ export function convertParticle(pt: Particle, p: SimParams, rng: Rng = Math.rand
   if (next === "S" && !pt.corrupted) {
     // Full cycle complete → escalate ontological level
     levelUp(pt, out);
+    out.cycles += 1;
     if (pt.level >= 2 && rng() < 0.15) {
       out.events.push({ msg: `Knowledge escalated to level ${pt.level} (${pt.kind}).`, kind: "info" });
     }

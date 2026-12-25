@@ -6,8 +6,8 @@ import { historyToCsv } from "../lib/simulation-history";
 import { translate, type Locale } from "../lib/simulator-copy";
 import styles from "./SimulationPanels.module.css";
 
-type Metric = "cycles" | "failures" | "corrupted" | "repairs" | "meanLevel" | "score";
-const metrics: Metric[] = ["cycles", "failures", "corrupted", "repairs", "meanLevel", "score"];
+type Metric = "cycles" | "transfers" | "failures" | "corrupted" | "repairs" | "meanLevel" | "score";
+const metrics: Metric[] = ["cycles", "transfers", "failures", "corrupted", "repairs", "meanLevel", "score"];
 
 export default function HistoryChart({ samples, comparisonSamples, locale, seed = DEFAULT_SEED }: {
   samples: readonly HistorySample[];

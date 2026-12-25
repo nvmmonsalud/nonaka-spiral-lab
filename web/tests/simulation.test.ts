@@ -46,4 +46,16 @@ describe("deterministic simulation", () => {
     expect(state.particles.some((particle) => particle.corrupted)).toBe(true);
     expect(state.history.at(-1)).toEqual(getSimulationSample(state));
   });
+
+  it("counts machine transfers apart from completed SECI cycles", () => {
+    const agents = { ...DEFAULT_PARAMS, humans: 0, agents: 12, hallucinationRisk: 0, machineTransfer: 1 };
+    const transferring = stepSimulation(createSimulation(agents, 42), 60 * 60);
+    expect(transferring.transfers).toBeGreaterThan(0);
+    expect(transferring.cycles).toBeGreaterThan(0);
+    expect(transferring.history.at(-1)).toMatchObject({ cycles: transferring.cycles, transfers: transferring.transfers });
+    // Below the 0.6 threshold the transfer branch is never taken, so every level gained is a full cycle.
+    const articulating = stepSimulation(createSimulation({ ...agents, machineTransfer: 0.6 }, 42), 60 * 60);
+    expect(articulating.transfers).toBe(0);
+    expect(articulating.cycles).toBeGreaterThan(0);
+  });
 });

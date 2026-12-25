@@ -124,7 +124,7 @@ export default function SpiralSimulator() {
   const panel = (state: SimulationState, comparison: boolean) => <div className="card">
     <h2>{t(comparison ? "comparisonRun" : "primaryRun")}</h2>
     <SimulationCanvas particles={state.particles} selectedId={comparison ? comparisonSelectedId : selectedId} onSelect={comparison ? setComparisonSelectedId : setSelectedId} locale={locale} />
-    <div className={styles.stats}>{(["score", "cycles", "failures", "repairs"] as const).map(k => <div key={k}><span className="mono-label">{t(k)}</span><p className="num">{state[k]}</p></div>)}</div>
+    <div className={styles.stats}>{(["score", "cycles", "transfers", "failures", "repairs"] as const).map(k => <div key={k}><span className="mono-label">{t(k)}</span><p className="num">{state[k]}</p></div>)}</div>
     <dl className={styles.levels}>{(["individual", "group", "organization", "interOrganization"] as const).map((key, i) => <div key={key}><dt>{`L${i + 1} · ${t(key)}`}</dt><dd>{getSimulationSample(state)[`l${i + 1}` as "l1" | "l2" | "l3" | "l4"]}</dd></div>)}</dl>
     <ParticleInspector particles={state.particles} selectedId={comparison ? comparisonSelectedId : selectedId} onSelect={comparison ? setComparisonSelectedId : setSelectedId} locale={locale} />
     <h3>{t("eventLog")}</h3>{state.events.length ? <ol className={styles.events}>{state.events.slice().reverse().map(event => <li key={event.id}>{(event.tick / TICKS_PER_SECOND).toFixed(1)} {t("seconds")} · {getEventCopy(locale, event)}</li>)}</ol> : <p>{t("noEvents")}</p>}

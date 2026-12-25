@@ -15,6 +15,8 @@ test("same-seed comparison, replay reset, seed sharing and CSV agree", async ({ 
   await expect(page.getByRole("button", { name: "Resume", exact: true })).toBeVisible();
   await page.getByRole("checkbox", { name: "Compare", exact: true }).check();
   await expect(page.locator("canvas")).toHaveCount(2);
+  // Machine transfers have their own counter, beside cycles, in both runs.
+  await expect(page.locator("span", { hasText: /^Transfers$/ })).toHaveCount(2);
   await advance(page, 600);
   await expect(page.getByText("Paused · 10.0 seconds", { exact: true })).toBeVisible();
 
@@ -37,7 +39,7 @@ test("same-seed comparison, replay reset, seed sharing and CSV agree", async ({ 
   const replayDownload = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export JSON", exact: true }).click();
   const replay = JSON.parse(await readFile((await (await replayDownload).path())!, "utf8"));
-  expect(replay).toMatchObject({ schema: "nonaka-spiral-lab/run", version: 1, seed: 912, engineVersion: "2" });
+  expect(replay).toMatchObject({ schema: "nonaka-spiral-lab/run", version: 1, seed: 912, engineVersion: "3" });
 });
 
 test("language, inspector, guided notes, and empty population work on a narrow screen", async ({ page }) => {

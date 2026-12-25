@@ -34,7 +34,8 @@ stalls, the green-milk context failure — then tune the levers:
 
 - Green particles = human knowledge · Orange = agent (machine) knowledge
 - Red = corrupted (false externalization) · Dashed ring = level 3+ knowledge
-- Each uncorrupted full SECI cycle escalates one ontological level (individual → group → org → inter-org)
+- Each uncorrupted full SECI cycle escalates one ontological level (individual → group → org → inter-org).
+  A machine transfer also escalates an agent one level without a cycle; the simulator counts cycles and transfers separately
 
 The simulator also supports reproducible workshop experiments:
 
@@ -45,7 +46,7 @@ The simulator also supports reproducible workshop experiments:
   preserving its history. Change one lever in run B, or select a different preset;
   both runs reset and advance together. They share a starting seed, not a
   controlled real-world experiment.
-- **History:** choose cycles, failures, corruption, repairs, mean level or score.
+- **History:** choose cycles, transfers, failures, corruption, repairs, mean level or score.
   An accessible data table and CSV export include the retained history, up to 600
   one-second samples (ten minutes).
 - **Particle inspector:** click a particle or select it with the keyboard to see

@@ -4,13 +4,13 @@ import {
   type ConvertResult, type LevelCounts, type Particle, type SimEvent, type SimParams,
 } from "./spiral-engine";
 
-export const ENGINE_VERSION = "2";
+export const ENGINE_VERSION = "3";
 export const DEFAULT_SEED = 42;
 export const TICKS_PER_SECOND = 60;
 
 export type SimulationParticle = Particle & { lastResult: ConvertResult | null; lastTick: number | null };
 export type HistorySample = LevelCounts & {
-  tick: number; time: number; score: number; cycles: number; failures: number;
+  tick: number; time: number; score: number; cycles: number; transfers: number; failures: number;
   corrupted: number; repairs: number; meanLevel: number;
 };
 export type SimulationEvent = SimEvent & {
@@ -20,7 +20,7 @@ export type SimulationEvent = SimEvent & {
 };
 export type SimulationState = {
   seed: number; rngState: number; tick: number; params: SimParams;
-  particles: SimulationParticle[]; score: number; cycles: number; failures: number;
+  particles: SimulationParticle[]; score: number; cycles: number; transfers: number; failures: number;
   repairs: number; events: SimulationEvent[]; history: HistorySample[];
 };
 
@@ -36,7 +36,7 @@ function random(state: { value: number }): number {
 export function getSimulationSample(state: SimulationState): HistorySample {
   return {
     ...countLevels(state.particles), tick: state.tick, time: state.tick / TICKS_PER_SECOND,
-    score: state.score, cycles: state.cycles, failures: state.failures,
+    score: state.score, cycles: state.cycles, transfers: state.transfers, failures: state.failures,
     corrupted: state.particles.filter((particle) => particle.corrupted).length,
     repairs: state.repairs, meanLevel: meanLevel(state.particles),
   };
@@ -54,7 +54,7 @@ export function createSimulation(params: SimParams, seed: number): SimulationSta
   }
   const state: SimulationState = {
     seed, rngState: rng.value, tick: 0, params: checked.value, particles,
-    score: 0, cycles: 0, failures: 0, repairs: 0, events: [], history: [],
+    score: 0, cycles: 0, transfers: 0, failures: 0, repairs: 0, events: [], history: [],
   };
   state.history.push(getSimulationSample(state));
   return state;
@@ -92,6 +92,7 @@ export function stepSimulation(state: SimulationState, steps = 1): SimulationSta
       particle.lastTick = next.tick;
       next.score += outcome.score;
       next.cycles += outcome.cycles;
+      next.transfers += outcome.transfers;
       for (const event of outcome.events) {
         const code = eventCode(event);
         if (event.kind === "bad") next.failures++;
