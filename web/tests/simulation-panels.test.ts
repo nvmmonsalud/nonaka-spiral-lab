@@ -27,11 +27,13 @@ describe("history and inspector text alternatives", () => {
   });
 
   it("provides a labeled keyboard-selectable particle and its transition", () => {
-    const particles = [{ id: 7, kind: "agent" as const, quad: "E" as const, level: 2, x: .3, y: .2, vx: 0, vy: 0, size: 8, cooldown: 1, corrupted: true, lastResult: "stall" as const, lastTick: 120 }];
+    const particles = [{ id: 7, kind: "agent" as const, quad: "E" as const, level: 2, x: .3, y: .2, vx: 0, vy: 0, size: 8, cooldown: 1, corrupted: true, progress: 1, lastResult: "stall" as const, lastTick: 120 }];
     const html = renderToStaticMarkup(createElement(ParticleInspector, { particles, selectedId: 7, onSelect: () => {}, locale: "en" }));
     expect(html).toContain("<select");
     expect(html).toContain("for=");
     expect(html).toContain("Externalization");
+    expect(html).toContain("Progress to next level");
+    expect(html).toContain("1 / 3");
     expect(html).toContain("Stalled");
     expect(html).toContain("7");
   });

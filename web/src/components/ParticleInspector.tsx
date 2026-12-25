@@ -2,6 +2,7 @@
 
 import { useId } from "react";
 import { TICKS_PER_SECOND, type SimulationParticle } from "../lib/simulation";
+import { CYCLES_TO_ESCALATE, MAX_LEVEL } from "../lib/spiral-engine";
 import { translate, type Locale } from "../lib/simulator-copy";
 import styles from "./SimulationPanels.module.css";
 
@@ -28,6 +29,7 @@ export default function ParticleInspector({ particles, selectedId, onSelect, loc
         <dt>{t("particle")}</dt><dd>{t(particle.kind)} #{particle.id + 1}</dd>
         <dt>{t("quadrant")}</dt><dd>{t(quadrants[particle.quad])}</dd>
         <dt>{t("level")}</dt><dd>{particle.level} · {t(levels[particle.level])}</dd>
+        <dt>{t("levelProgress")}</dt><dd>{particle.level >= MAX_LEVEL ? t("topLevel") : `${particle.progress} / ${CYCLES_TO_ESCALATE[particle.level]}`}</dd>
         <dt>{t("status")}</dt><dd>{t(particle.corrupted ? "corrupted" : "healthy")}</dd>
         <dt>{t("lastTransition")}</dt><dd>{particle.lastResult ? `${t(transitions[particle.lastResult])} · ${((particle.lastTick ?? 0) / TICKS_PER_SECOND).toFixed(1)} ${t("seconds")}` : t("noTransition")}</dd>
       </dl>}
