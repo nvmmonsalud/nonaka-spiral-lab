@@ -33,21 +33,17 @@ export default function SpiralSimulator() {
   const [comparisonSelectedId, setComparisonSelectedId] = useState<number | null>(null);
   const [notice, setNotice] = useState<ConfigNotice | null>(null);
   const generationRef = useRef(0);
-  const [generation, setGeneration] = useState(0);
   const [runs, setRuns] = useState<Runs>(() => makeRuns(DEFAULT_PARAMS, DEFAULT_PARAMS, DEFAULT_SEED));
   const runsRef = useRef(runs);
   const initialized = useRef(false);
 
   const resetWith = useCallback((a: SimParams, b: SimParams, nextSeed: number) => {
-    generationRef.current += 1; setGeneration(generationRef.current);
+    generationRef.current += 1;
     paramsRef.current = a; comparisonParamsRef.current = b; seedRef.current = nextSeed;
     setParams(a); setComparisonParams(b); setSeed(nextSeed); setSeedInput(String(nextSeed));
     const next = makeRuns(a, b, nextSeed); runsRef.current = next; setRuns(next);
     setSelectedId(null); setComparisonSelectedId(null);
   }, []);
-  const applyConfig = useCallback((next: SimParams) => {
-    resetWith(next, comparisonParamsRef.current, seedRef.current); setNotice(null);
-  }, [resetWith]);
   const applyReplay = useCallback((next: SimParams, nextSeed: number, message: string) => {
     resetWith(next, comparisonParamsRef.current, nextSeed); setNotice({ kind: "ok", text: message });
   }, [resetWith]);
@@ -116,7 +112,6 @@ export default function SpiralSimulator() {
       setRuns(next);
       setComparisonSelectedId(null);
       generationRef.current += 1;
-      setGeneration(generationRef.current);
     }
     setCompare(enabled);
   };
@@ -139,7 +134,7 @@ export default function SpiralSimulator() {
       </div>
       <div className={styles.controls}><div className="card"><label className={styles.field}>{t("seed")}<input type="number" min="0" max="4294967295" step="1" value={seedInput} onChange={e => setSeedInput(e.target.value)} /></label><button className="btn ghost" onClick={applySeed}>{t("applySeed")}</button><p className={styles.muted}>{t("seed")}: {seed}. {t("sameSeed")}</p><label><input type="checkbox" checked={compare} onChange={e => toggleComparison(e.target.checked)} /> {t("compare")}</label></div>
         {config("primary", params)}{compare && config("comparison", comparisonParams)}
-        <ConfigControls getParams={() => paramsRef.current} getSeed={() => seedRef.current} locale={locale} generation={generation} getGeneration={() => generationRef.current} onApply={applyConfig} onApplyReplay={applyReplay} onNotice={showNotice} notice={notice} />
+        <ConfigControls getParams={() => paramsRef.current} getSeed={() => seedRef.current} locale={locale} getGeneration={() => generationRef.current} onApplyReplay={applyReplay} onNotice={showNotice} notice={notice} />
       </div>
     </div></section>
   </>;

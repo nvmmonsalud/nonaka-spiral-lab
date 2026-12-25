@@ -96,4 +96,58 @@ describe("replay file supersession", () => {
     await importRunFile({ size: text.length, text: async () => text }, 42, sink);
     expect(applied).toEqual([101]);
   });
+
+  // The caller claims a ticket per selection, as ConfigControls does, so the newest
+  // selection wins even when it is the one that gets rejected.
+  function ticketed() {
+    let newest = 0;
+    const events: string[] = [];
+    const choose = (file: { size: number; text(): Promise<string> }) => {
+      const ticket = ++newest;
+      return importRunFile(file, 42, {
+        isCurrent: () => ticket === newest,
+        apply: (_params, seed) => { events.push(`apply:${seed}`); },
+        reject: (message) => { events.push(`reject:${message}`); },
+      });
+    };
+    return { choose, events };
+  }
+  function deferred(text: string) {
+    let release!: () => void;
+    let fail!: (error: Error) => void;
+    const promise = new Promise<string>((resolve, reject) => { release = () => resolve(text); fail = reject; });
+    return { file: { size: text.length, text: () => promise }, release, fail };
+  }
+
+  it("lets an oversized selection supersede a read that is still in flight", async () => {
+    const { choose, events } = ticketed();
+    const slow = deferred(exportReplay(DEFAULT_PARAMS, 1));
+    const first = choose(slow.file);
+    await choose({ size: MAX_JSON_LENGTH + 1, text: async () => "" });
+    slow.release();
+    await first;
+    // The last thing the user chose was rejected, so nothing may be applied.
+    expect(events).toEqual(["reject:The file is too large."]);
+  });
+
+  it("applies only the newer of two valid selections and ignores a superseded read failure", async () => {
+    const { choose, events } = ticketed();
+    const slow = deferred(exportReplay(DEFAULT_PARAMS, 1));
+    const failing = deferred("");
+    const first = choose(slow.file);
+    const second = choose(failing.file);
+    const newer = exportReplay(DEFAULT_PARAMS, 2);
+    await choose({ size: newer.length, text: async () => newer });
+    slow.release();
+    failing.fail(new Error("boom"));
+    await Promise.all([first, second]);
+    expect(events).toEqual(["apply:2"]);
+  });
+
+  it("reports a read failure and an invalid file when nothing superseded them", async () => {
+    const { choose, events } = ticketed();
+    await choose({ size: 10, text: () => Promise.reject(new Error("boom")) });
+    await choose({ size: 2, text: async () => "{}" });
+    expect(events).toEqual(["reject:The file could not be read.", "reject:This is not a Spiral Lab replay file."]);
+  });
 });

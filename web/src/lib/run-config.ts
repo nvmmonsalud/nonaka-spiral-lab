@@ -1,6 +1,5 @@
 import { buildShareUrl, CONFIG_SCHEMA, findRepeatedKey, importConfig, MAX_JSON_LENGTH, MAX_QUERY_LENGTH, validateParams, type Result } from "./sim-config";
 import { ENGINE_VERSION } from "./simulation";
-import type { ChosenFile } from "./import-flow";
 import type { SimParams } from "./spiral-engine";
 
 const REPLAY_SCHEMA = "nonaka-spiral-lab/run";
@@ -57,6 +56,15 @@ export function importReplay(text: string, fallbackSeed: number): Result<ReplayC
   const params = validateParams(record.initial);
   if (!params.ok) return params;
   return { ok: true, value: { params: params.value, seed: record.seed } };
+}
+
+/**
+ * The part of `File` an import needs. Declared structurally so tests can pass a
+ * fake with a deferred `text()` instead of building a real file in a DOM.
+ */
+export interface ChosenFile {
+  size: number;
+  text(): Promise<string>;
 }
 
 export interface RunImportSink {
