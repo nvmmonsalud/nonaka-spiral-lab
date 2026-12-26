@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PARAMS, exportConfig, MAX_JSON_LENGTH } from "../src/lib/sim-config";
-import { buildReplayUrl, exportReplay, importReplay, importRunFile, parseRunSeed } from "../src/lib/run-config";
+import { buildReplayUrl, exportReplay, importReplay, importRunFile, parseLinkLocale, parseRunSeed, withLinkLocale } from "../src/lib/run-config";
 
 describe("replay sharing", () => {
   it("round trips seeds at both boundaries through share URLs", () => {
@@ -11,6 +11,32 @@ describe("replay sharing", () => {
       expect(url.searchParams.has("utm_source")).toBe(false);
       expect(url.hash).toBe("");
     }
+  });
+
+  it("carries the language in a share link and reads it back", () => {
+    for (const locale of ["en", "ja"] as const) {
+      const url = new URL(buildReplayUrl("https://example.test/simulator?lang=xx", DEFAULT_PARAMS, 7, locale));
+      expect(parseLinkLocale(url.search)).toBe(locale);
+      expect(parseRunSeed(url.search)).toEqual({ ok: true, value: 7 });
+    }
+    // Without a language the link names none, as links made before this did.
+    expect(new URL(buildReplayUrl("https://example.test/simulator?lang=ja", DEFAULT_PARAMS, 7)).searchParams.has("lang")).toBe(false);
+  });
+
+  it("ignores a missing, unknown or repeated language instead of rejecting the link", () => {
+    for (const search of ["", "?seed=4", "?lang=", "?lang=fr", "?lang=JA", "?lang=ja&lang=en", `?lang=ja&x=${"y".repeat(3000)}`]) {
+      expect(parseLinkLocale(search), search).toBeNull();
+    }
+    expect(parseLinkLocale("?humans=3&lang=ja&utm_source=x")).toBe("ja");
+  });
+
+  it("sets the language in an address without disturbing the rest of it", () => {
+    const url = new URL(withLinkLocale("https://example.test/simulator?humans=3&seed=9&lang=en#top", "ja"));
+    expect(url.searchParams.getAll("lang")).toEqual(["ja"]);
+    expect(url.searchParams.get("humans")).toBe("3");
+    expect(url.searchParams.get("seed")).toBe("9");
+    expect(url.pathname).toBe("/simulator");
+    expect(withLinkLocale("https://example.test/simulator", "ja")).toBe("https://example.test/simulator?lang=ja");
   });
 
   it("keeps links without seed compatible but rejects ambiguous or invalid seeds", () => {
