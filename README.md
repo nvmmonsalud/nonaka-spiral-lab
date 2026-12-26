@@ -64,8 +64,9 @@ or the behavior of a live AI system.
 
 Any setup can be shared or saved:
 
-- **Copy link** puts run A's eight lever values and seed in the URL
-  (`/simulator?humans=6&agents=3&...&seed=42`) and on your clipboard. Links
+- **Copy link** puts run A's eight lever values, the seed and the language in the URL
+  (`/simulator?humans=6&agents=3&...&seed=42&lang=ja`) and on your clipboard.
+  Choosing a language also writes it to the address bar, so a reload keeps it; nothing is stored in the browser. Links
   use the current engine and may produce different results after an engine update.
 - **Export JSON / Import JSON** saves run A's configuration, seed and engine
   version as `spiral-lab-replay.json`. The `initial` block retains the preset

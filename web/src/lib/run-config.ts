@@ -17,10 +17,34 @@ export function parseRunSeed(search: string): Result<number | null> {
   return { ok: true, value: Number(values[0]) };
 }
 
-export function buildReplayUrl(href: string, params: SimParams, seed: number): string {
+/** The languages the simulator can open in. A link names one so it opens the way it was shared. */
+export type LinkLocale = "en" | "ja";
+const isLocale = (value: string | null): value is LinkLocale => value === "en" || value === "ja";
+
+/**
+ * The language a link asks for, or null when it names none. The language is not
+ * part of the run, so an unknown or repeated value is ignored instead of
+ * rejecting a link whose levers and seed are fine.
+ */
+export function parseLinkLocale(search: string): LinkLocale | null {
+  if (search.length > MAX_QUERY_LENGTH) return null;
+  const values = new URLSearchParams(search).getAll("lang");
+  return values.length === 1 && isLocale(values[0]) ? values[0] : null;
+}
+
+/** The address with its language set and everything else kept, for the address bar. */
+export function withLinkLocale(href: string, locale: LinkLocale): string {
+  const url = new URL(href);
+  url.searchParams.set("lang", locale);
+  return url.toString();
+}
+
+/** Always names the language, as it always names every lever: the link opens as it was shared. */
+export function buildReplayUrl(href: string, params: SimParams, seed: number, locale?: LinkLocale): string {
   if (!validSeed(seed)) throw new RangeError("Invalid seed.");
   const url = new URL(buildShareUrl(href, params));
   url.searchParams.set("seed", String(seed));
+  if (locale) url.searchParams.set("lang", locale);
   return url.toString();
 }
 
