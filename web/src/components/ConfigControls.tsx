@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ChangeEvent } from "react";
 import { buildReplayUrl, exportReplay, importRunFile } from "../lib/run-config";
-import { translate, type Locale } from "../lib/simulator-copy";
+import { getImportFailureCopy, translate, type Locale } from "../lib/simulator-copy";
 import type { SimParams } from "../lib/spiral-engine";
 
 export interface ConfigNotice {
@@ -80,7 +80,7 @@ export default function ConfigControls({ getParams, getSeed, getGeneration, onAp
     const startGeneration = getGeneration();
     void importRunFile(file, getSeed(), {
       isCurrent: () => ticket === importSeqRef.current && startGeneration === getGeneration(),
-      reject: () => onNotice("error", t("importFailed")),
+      reject: (failure) => onNotice("error", getImportFailureCopy(locale, failure)),
       apply: (params, seed) => onApplyReplay(params, seed, t("imported")),
     }).catch((error: unknown) => {
       // Only a throwing sink callback reaches here: read failures and invalid files
