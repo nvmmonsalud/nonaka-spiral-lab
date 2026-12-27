@@ -46,3 +46,39 @@ test("the sitemap lists the four pages and robots.txt points to it", async ({ re
   expect(text).toMatch(/User-Agent: \*\s+Allow: \//i);
   expect(text).toMatch(/Sitemap: https?:\/\/\S+\/sitemap\.xml/);
 });
+
+test("the research page links every case and every figure to a source", async ({ page }) => {
+  await page.goto("/research");
+  const repo = "https://github.com/nvmmonsalud/nonaka-spiral-lab/blob/main";
+  for (const [name, href] of [["the paper", `${repo}/results/paper.md`], ["the seven case studies", `${repo}/results/case-studies.md`], ["the source list", `${repo}/research/sources.md`]]) {
+    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
+  }
+
+  const cards = page.locator(".card").filter({ hasText: "Source:" });
+  await expect(cards).toHaveCount(7);
+  for (let i = 0; i < 7; i++) {
+    const card = cards.nth(i);
+    await expect(card.getByRole("link", { name: `case study ${i + 1}`, exact: true })).toHaveAttribute("href", `${repo}/results/case-studies.md`);
+    // Every link out of a card is an absolute https address that opens without handing over the opener.
+    for (const link of await card.getByRole("link").all()) {
+      expect(await link.getAttribute("href")).toMatch(/^https:\/\//);
+      expect(await link.getAttribute("rel")).toBe("noopener noreferrer");
+    }
+  }
+
+  // Each figure sits in the same card as the source that reports it, with who reported it.
+  for (const [figure, who, href] of [
+    ["39%", "7 of an agent's first 18", "https://arxiv.org/abs/2607.13091"],
+    ["5×", "vendor-reported", "https://atlan.com/know/ai-agent/agent-context-layer-vs-knowledge-base"],
+    ["6.1%", "self-reported", "https://blog.khanacademy.org/how-khan-academy-is-building-a-better-ai-tutor-our-most-recent-learnings"],
+  ]) {
+    const card = cards.filter({ hasText: figure });
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText(who);
+    await expect(card.locator(`a[href="${href}"]`)).toHaveCount(1);
+  }
+
+  // Long source labels wrap on a phone instead of pushing the page sideways.
+  await page.setViewportSize({ width: 375, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
