@@ -39,7 +39,8 @@ will be credited (unless you prefer to remain anonymous).
 `Cross-Origin-Opener-Policy`, `Permissions-Policy`) on every route. The policy
 restricts scripts, styles, images and connections to the site's own origin,
 forbids framing and form posts, and is checked in the browser tests
-(`web/tests/e2e/security-headers.spec.ts`).
+(`web/tests/e2e/security-headers.spec.ts`) against a local build and by the
+*Production check* workflow against the live site after each deployment.
 
 Known limits, stated so they are not mistaken for guarantees:
 
