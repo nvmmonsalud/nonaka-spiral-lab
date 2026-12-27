@@ -45,6 +45,7 @@ Pure model code in `web/src/lib/` (no React, no canvas, no DOM):
 - `simulation-history.ts` — CSV export of the history samples.
 - `guided-notes.ts` — the guided workshop's download: the three notes plus the replay block for the run on screen, and run B's levers while comparing.
 - `simulator-copy.ts` — English and Japanese strings for the simulator. The Japanese table is typed against the English keys, so a missing translation fails `npm run typecheck`. The lookup itself is not typed: `translate()` takes any string and falls back to the key, so a mistyped key at a call site compiles and renders the raw key.
+- `site.ts` — the deployment's public address (`SITE_URL`, from the optional `SITE_URL` variable, else Vercel's production domain, else the public site) and `pageMetadata`, which every page calls for its title, description, canonical address and link preview. A page that sets `openGraph` itself loses the layout's, image included, so add a page through `pageMetadata` and to `SITE_PATHS`, which `sitemap.ts` reads. The share image is `web/public/share-image.png`; its source is `docs/share-image/share-image.html`.
 - `workshop/draft.ts` — the `/workshop` record: `createDraft`, strict `parseDraft` (version 2, plus migration from two version-1 shapes) and `serializeDraft`. Used for localStorage, import and export alike.
 
 Components in `web/src/components/`:

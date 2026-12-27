@@ -1,4 +1,11 @@
 import Link from "next/link";
+import { pageMetadata } from "@/lib/site";
+
+export const metadata = pageMetadata({
+  title: "Research — The Knowledge Spiral Lab",
+  description: "The SECI × AI matrix, seven real-world cases and seven design principles for agentic knowledge systems, from the paper behind the simulator.",
+  path: "/research",
+});
 
 const MATRIX_ROWS = [
   {

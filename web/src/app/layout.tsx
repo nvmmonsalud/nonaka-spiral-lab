@@ -1,10 +1,18 @@
 import type { Metadata } from "next";
+import { SHARE_IMAGE, SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
+const title = "The Knowledge Spiral Lab — SECI × AI";
+const description =
+  "An interactive simulation of Nonaka & Takeuchi's SECI model extended with tacit machine knowledge. Build the spiral, not the answer.";
+
+// Defaults for any page that sets nothing of its own (the not-found page). Each
+// real page calls pageMetadata, which also gives it its own canonical address.
 export const metadata: Metadata = {
-  title: "The Knowledge Spiral Lab — SECI × AI",
-  description:
-    "An interactive simulation of Nonaka & Takeuchi's SECI model extended with tacit machine knowledge. Build the spiral, not the answer.",
+  metadataBase: new URL(SITE_URL),
+  title,
+  description,
+  applicationName: SITE_NAME,
   keywords: [
     "SECI model",
     "Nonaka",
@@ -16,12 +24,8 @@ export const metadata: Metadata = {
     "knowledge management",
     "ba",
   ],
-  openGraph: {
-    title: "The Knowledge Spiral Lab — SECI × AI",
-    description:
-      "Run the knowledge spiral with humans and AI agents. Based on Nonaka & Takeuchi's SECI model, extended with tacit machine knowledge.",
-    type: "website",
-  },
+  openGraph: { title, description, siteName: SITE_NAME, type: "website", locale: "en_US", alternateLocale: ["ja_JP"], images: [SHARE_IMAGE] },
+  twitter: { card: "summary_large_image", title, description, images: [SHARE_IMAGE] },
 };
 
 export default function RootLayout({

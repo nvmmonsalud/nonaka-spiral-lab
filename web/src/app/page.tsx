@@ -1,5 +1,12 @@
 import Link from "next/link";
 import { SecQuadrant } from "@/components/SecQuadrant";
+import { pageMetadata } from "@/lib/site";
+
+export const metadata = pageMetadata({
+  title: "The Knowledge Spiral Lab — SECI × AI",
+  description: "An interactive simulation of Nonaka & Takeuchi's SECI model extended with tacit machine knowledge. Build the spiral, not the answer.",
+  path: "/",
+});
 
 export default function Home() {
   return (
