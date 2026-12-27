@@ -126,3 +126,38 @@ test("the language survives a reload, travels in a share link and is used for li
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
 });
+
+test("guided notes download with the levers, seed and engine version on screen", async ({ page }) => {
+  const sent: string[] = [];
+  page.on("request", (request) => { if (request.method() !== "GET") sent.push(request.url()); });
+  await page.goto("/simulator?seed=31");
+  await page.getByRole("button", { name: "Start workshop", exact: true }).click();
+  await page.getByRole("textbox").fill("Feedback will be the bottleneck");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByRole("textbox").fill("Agents stalled at externalization");
+  await page.getByRole("checkbox", { name: "Compare", exact: true }).check();
+  await page.getByRole("slider", { name: /^Feedback rate/ }).last().fill("0.1");
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download notes with this run", exact: true }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe("spiral-lab-notes-seed-31.json");
+  const doc = JSON.parse(await readFile((await file.path())!, "utf8"));
+  expect(doc).toMatchObject({
+    schema: "nonaka-spiral-lab/guided-notes", version: 1, language: "en",
+    notes: { predict: "Feedback will be the bottleneck", observe: "Agents stalled at externalization", compare: "" },
+    replay: { schema: "nonaka-spiral-lab/run", seed: 31, initial: { humans: 6, feedbackRate: 0.85 } },
+    comparison: { feedbackRate: 0.1 },
+  });
+  await expect(page.getByRole("status").filter({ hasText: "Notes downloaded." })).toBeVisible();
+
+  // The replay block is a replay file: saved on its own it restores the run the notes describe.
+  await page.getByRole("spinbutton", { name: "Seed", exact: true }).fill("99");
+  await page.getByRole("button", { name: "Apply seed", exact: true }).click();
+  await page.locator('input[type="file"]').setInputFiles({ name: "replay.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(doc.replay)) });
+  await expect(page.getByRole("spinbutton", { name: "Seed", exact: true })).toHaveValue("31");
+
+  // Nothing was stored or sent to make the file.
+  expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
+  expect(sent).toEqual([]);
+});

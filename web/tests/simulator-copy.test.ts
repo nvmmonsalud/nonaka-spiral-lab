@@ -9,7 +9,7 @@ import { ENGINE_VERSION } from "../src/lib/simulation";
 import GuidedWorkshop from "../src/components/GuidedWorkshop";
 import type { SimulationEvent } from "../src/lib/simulation";
 
-const keys = `title intro illustrative language humans agents baRedundancy baChaos baAutonomy feedbackRate machineTransfer hallucinationRisk seed applySeed pause resume reset step compare primaryRun comparisonRun comparisonPreset sameSeed score cycles transfers levelProgress topLevel failures repairs corrupted meanLevel individual group organization interOrganization socialization externalization combination internalization tacit explicit history historyDescription rollingHistory exportCsv inspector selectParticle noParticles particle human agent quadrant level status healthy lastTransition noTransition eventLog noEvents copyLink exportJson importJson copied clipboardFailed exported imported importTooLarge importUnreadable importNotJson importRepeatedKey importNotReplay importFormatVersion importEngineVersion importUnknownField importSeed importLevers invalidSeed linkInvalid home manualWorkshop research preset seconds running paused workshopTitle workshopOpen workshopExit workshopBack workshopNext workshopNotes workshopPredictTitle workshopPredictPrompt workshopObserveTitle workshopObservePrompt workshopCompareTitle workshopComparePrompt`.split(" ");
+const keys = `title intro illustrative language humans agents baRedundancy baChaos baAutonomy feedbackRate machineTransfer hallucinationRisk seed applySeed pause resume reset step compare primaryRun comparisonRun comparisonPreset sameSeed score cycles transfers levelProgress topLevel failures repairs corrupted meanLevel individual group organization interOrganization socialization externalization combination internalization tacit explicit history historyDescription rollingHistory exportCsv inspector selectParticle noParticles particle human agent quadrant level status healthy lastTransition noTransition eventLog noEvents copyLink exportJson importJson copied clipboardFailed exported imported importTooLarge importUnreadable importNotJson importRepeatedKey importNotReplay importFormatVersion importEngineVersion importUnknownField importSeed importLevers invalidSeed linkInvalid home manualWorkshop research preset seconds running paused workshopTitle workshopOpen workshopExit workshopBack workshopNext workshopNotes workshopDownload workshopDownloadHelp workshopDownloaded workshopPredictTitle workshopPredictPrompt workshopObserveTitle workshopObservePrompt workshopCompareTitle workshopComparePrompt`.split(" ");
 
 describe("simulator copy", () => {
   it("provides every shared and workshop label in both languages", () => {
@@ -57,7 +57,7 @@ describe("simulator copy", () => {
   });
   it("offers an optional, localized workshop entry point", () => {
     for (const locale of ["en", "ja"] as const) {
-      const html = renderToStaticMarkup(createElement(GuidedWorkshop, { locale }));
+      const html = renderToStaticMarkup(createElement(GuidedWorkshop, { locale, getRun: () => ({ params: DEFAULT_PARAMS, seed: 1, comparison: null }) }));
       expect(html).toContain(translate(locale, "workshopTitle"));
       expect(html).toContain(translate(locale, "workshopOpen"));
     }

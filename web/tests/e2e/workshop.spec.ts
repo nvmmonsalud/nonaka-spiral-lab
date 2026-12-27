@@ -274,3 +274,54 @@ test("dates use pickers, and an earlier copy replaces unsaved work only after co
   await page.getByRole("button", { name: /Load earlier main copy/ }).click();
   await expect(task).toHaveValue("Previous task");
 });
+
+test("leaving with changes that exist nowhere else asks first, and saving or exporting clears the question", async ({ page }) => {
+  await openWorkshop(page);
+  const asked: string[] = [];
+  let answer: "accept" | "dismiss" = "accept";
+  page.on("dialog", (dialog) => { asked.push(dialog.type()); void (answer === "accept" ? dialog.accept() : dialog.dismiss()); });
+  const task = page.getByLabel("Task / 作業", { exact: true });
+  const home = page.getByRole("navigation").getByRole("link", { name: "Home / ホーム", exact: true });
+
+  // An untouched form leaves without a question.
+  await page.reload();
+  await expect(task).toBeEnabled();
+  expect(asked).toEqual([]);
+
+  // A link inside the site does not unload the page, so the form asks itself. Declining stays put.
+  await task.fill("Unsaved synthetic task");
+  answer = "dismiss";
+  await home.click();
+  expect(asked).toEqual(["confirm"]);
+  await expect(page).toHaveURL(/\/workshop$/);
+  await expect(task).toHaveValue("Unsaved synthetic task");
+
+  // A reload goes through the browser's own leave prompt.
+  answer = "accept";
+  await page.reload();
+  expect(asked).toEqual(["confirm", "beforeunload"]);
+  await expect(task).toBeEnabled();
+  await expect(task).toHaveValue("");
+
+  // Once the form has been exported, nothing would be lost, so nothing is asked.
+  asked.length = 0;
+  await task.fill("Exported synthetic task");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export JSON / JSONを書き出す", exact: true }).click();
+  await download;
+  await page.reload();
+  await expect(task).toBeEnabled();
+  expect(asked).toEqual([]);
+
+  // The same after an explicit save; a further edit brings the question back, and accepting it leaves.
+  await task.fill("Saved synthetic task");
+  await page.getByRole("checkbox", { name: /I understand the local storage privacy warning/ }).check();
+  await page.getByRole("button", { name: "Save locally / このブラウザーに保存", exact: true }).click();
+  await page.reload();
+  await expect(task).toHaveValue("Saved synthetic task");
+  expect(asked).toEqual([]);
+  await task.fill("Saved synthetic task, edited");
+  await home.click();
+  expect(asked).toEqual(["confirm"]);
+  await expect(page).toHaveURL(/\/$/);
+});
