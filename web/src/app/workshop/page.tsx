@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import WorkshopDraft from "@/components/WorkshopDraft";
+import { pageMetadata } from "@/lib/site";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Manual knowledge transfer / 手動の知識移転 — Knowledge Spiral Lab",
   description: "Local-only synthetic knowledge-transfer capture and named human review. No AI or network upload.",
-};
+  path: "/workshop",
+});
 
 export default function WorkshopPage() {
   return (

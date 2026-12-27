@@ -138,5 +138,10 @@ rebuild:
   validating a different runtime than production is how a green check lies.
 - **Rolling back** is a Vercel operation: promote the previous deployment from
   the project's *Deployments* tab. There is no `git revert` dance required.
+- **Your own address in link previews.** Canonical links, the sitemap and the
+  link-preview image address are built from the deployment's public address. On
+  Vercel that is your production domain, read automatically at build time. On any
+  other host, set `SITE_URL` (for example `https://lab.example.org`) when you
+  build; without it they point at the original site. It is not a secret.
 - **No scheduled jobs, no database, nothing to migrate.** Redeploying is
   always just a rebuild.
