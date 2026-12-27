@@ -10,3 +10,4 @@
 .button:hover:not(:disabled) { border-color: var(--clay); color: var(--clay); }
 .button:focus-visible, .body textarea:focus-visible { outline: 3px solid var(--clay); outline-offset: 2px; }
 .button:disabled { opacity: .5; cursor: not-allowed; }
+.help { font-size: 13px; color: var(--gray-700); margin: 0; }

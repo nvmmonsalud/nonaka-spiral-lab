@@ -57,7 +57,8 @@ The simulator also supports reproducible workshop experiments:
   its quadrant, ontological level, corruption status and last transition.
 - **Guided workshop:** switch between English and Japanese, predict a bottleneck,
   record observations and compare a changed condition. Notes stay only in memory
-  while the page remains open. Reduced-motion users start with the simulation paused.
+  while the page remains open; **Download notes with this run** saves them in one file with
+  the levers, seed and engine version on screen. Reduced-motion users start with the simulation paused.
 
 All outcomes are illustrative; they do not measure actual business performance
 or the behavior of a live AI system.

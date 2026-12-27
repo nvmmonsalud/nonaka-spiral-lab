@@ -29,6 +29,37 @@ export default function WorkshopDraft() {
   const revision = useRef(0);
   // True while the form holds changes that no browser copy contains.
   const unsaved = useRef(false);
+  // True while the form holds changes that exist nowhere else: not in a browser
+  // copy and not in an exported file. Leaving the page then would lose them.
+  const atRisk = useRef(false);
+
+  useEffect(() => {
+    const leaveQuestion = "Leave this page? Changes that are not saved or exported will be lost. / このページを離れますか？保存または書き出していない変更は失われます。";
+    // Reloading, closing the tab or typing another address: the browser shows its own wording.
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (!atRisk.current) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    // Links inside the site change page without unloading, so the browser never asks.
+    // Capture phase, so this runs before the router handles the click.
+    const linkClick = (event: MouseEvent) => {
+      if (!atRisk.current || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(link instanceof HTMLAnchorElement) || link.target === "_blank" || link.hasAttribute("download")) return;
+      const url = new URL(link.href, window.location.href);
+      if (url.origin !== window.location.origin || url.pathname === window.location.pathname) return;
+      if (window.confirm(leaveQuestion)) { atRisk.current = false; return; }
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    document.addEventListener("click", linkClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", beforeUnload);
+      document.removeEventListener("click", linkClick, true);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -57,6 +88,7 @@ export default function WorkshopDraft() {
   function edit(field: (typeof fields)[number][0], value: string) {
     revision.current += 1;
     unsaved.current = true;
+    atRisk.current = true;
     setDraft({ ...draft, [field]: value, status: caseFields.has(field) ? "draft" : draft.status });
     setError("");
     setMessage("Unsaved changes. Editing a case or review field requires a new review. / 未保存の変更があります。ケースまたはレビューの項目を編集した場合は再レビューが必要です。");
@@ -67,6 +99,7 @@ export default function WorkshopDraft() {
       const validated = parseDraft(JSON.stringify({ ...draft, status }));
       revision.current += 1;
       unsaved.current = true;
+      atRisk.current = true;
       setDraft(validated);
       setError("");
       setMessage("Review status changed in this tab; save explicitly to keep it. / このタブのレビュー状態を変更しました。保持するには明示的に保存してください。");
@@ -86,6 +119,7 @@ export default function WorkshopDraft() {
       const json = serializeDraft(draft);
       localStorage.setItem(storageKey, json);
       unsaved.current = false;
+      atRisk.current = false;
       setError("");
       setMessage("Saved locally. Later changes require another save. / このブラウザーに保存しました。以後の変更には再度保存が必要です。");
     } catch {
@@ -96,6 +130,7 @@ export default function WorkshopDraft() {
   function clear() {
     revision.current += 1;
     unsaved.current = false;
+    atRisk.current = false;
     setDraft(createDraft());
     setAcknowledged(false);
     setError("");
@@ -121,6 +156,8 @@ export default function WorkshopDraft() {
       const imported = parseDraft(await file.text());
       if (requestRevision !== revision.current) return;
       unsaved.current = true;
+      // The imported file still exists, so nothing here is at risk until it is edited.
+      atRisk.current = false;
       setDraft(imported);
       setError("");
       setMessage("Imported into this tab only. Save explicitly to keep it. / このタブにのみ読み込みました。保持するには明示的に保存してください。");
@@ -141,6 +178,8 @@ export default function WorkshopDraft() {
       anchor.click();
       const createdUrl = url;
       setTimeout(() => URL.revokeObjectURL(createdUrl), 0);
+      // The downloaded file holds everything on the form; the browser copy is still out of date.
+      atRisk.current = false;
       setError("");
       setMessage("Export requested. The downloaded file is unencrypted; browser storage was not changed. / 書き出しを開始しました。ファイルは暗号化されません。ブラウザーの保存データは変更していません。");
     } catch {
@@ -161,7 +200,7 @@ export default function WorkshopDraft() {
       {legacyAvailable.length > 0 && <div className="callout">
         <p>Earlier saved copies are preserved. Loading one replaces the visible draft; main v1 reviews require a new review. / 以前の保存データは保持されています。読み込むと表示中の下書きが置き換わります。以前のmainのバージョン1データは再レビューが必要です。</p>
         {legacyAvailable.map((key) => <button type="button" className="btn ghost" key={key} onClick={() => {
-          try { const value = localStorage.getItem(key); if (value === null) throw new Error(); const loaded = parseDraft(value); if (unsaved.current && !window.confirm("Replace your unsaved changes with the earlier copy? / 未保存の変更を以前のデータで置き換えますか？")) return; unsaved.current = false; setDraft(loaded); revision.current += 1; setError(""); setMessage("Earlier copy loaded into this tab; save explicitly to keep changes. / 以前のデータをこのタブに読み込みました。変更を保持するには明示的に保存してください。"); }
+          try { const value = localStorage.getItem(key); if (value === null) throw new Error(); const loaded = parseDraft(value); if (unsaved.current && !window.confirm("Replace your unsaved changes with the earlier copy? / 未保存の変更を以前のデータで置き換えますか？")) return; unsaved.current = false; atRisk.current = false; setDraft(loaded); revision.current += 1; setError(""); setMessage("Earlier copy loaded into this tab; save explicitly to keep changes. / 以前のデータをこのタブに読み込みました。変更を保持するには明示的に保存してください。"); }
           catch { setError("Could not load earlier copy; current draft is unchanged. / 以前のデータを読み込めませんでした。"); }
         }}>{key === legacyKeys[0] ? "Load earlier main copy / 以前の保存データ" : "Load earlier workshop copy / ワークショップの保存データ"}</button>)}
       </div>}
@@ -178,7 +217,7 @@ export default function WorkshopDraft() {
         ))}
         <div className="field">
           <label htmlFor="workshop-practice">Practice result / 練習結果</label>
-          <select id="workshop-practice" value={draft.practiceResult} onChange={(event) => { revision.current += 1; unsaved.current = true; setError(""); setDraft({ ...draft, practiceResult: event.target.value as Draft["practiceResult"] }); setMessage("Unsaved changes / 未保存の変更"); }}>
+          <select id="workshop-practice" value={draft.practiceResult} onChange={(event) => { revision.current += 1; unsaved.current = true; atRisk.current = true; setError(""); setDraft({ ...draft, practiceResult: event.target.value as Draft["practiceResult"] }); setMessage("Unsaved changes / 未保存の変更"); }}>
             <option value="not-recorded">Not recorded / 未記録</option><option value="needs-practice">Needs practice / 練習が必要</option><option value="completed">Completed / 完了</option>
           </select>
         </div>
