@@ -85,8 +85,10 @@ LLMs and Agentic AI: Revisiting Nonaka & Takeuchi's SECI Model* (6,000+ words,
 30 sources, 7 real-world cases). Key results:
 
 - Only **Combination** is industrialized by AI; the rest are emerging
-- **Hallucination = false externalization** — legal 6.4% vs general 0.8% hallucination rates
-- **Shared context (digital Ba) is the scarce resource** — 5× agent accuracy with unchanged model and data
+- **Hallucination = false externalization** — a vendor article (Glean) puts hallucination rates at 6.4% for legal
+  questions against 0.8% for general knowledge, without naming the underlying study
+- **Shared context (digital Ba) is the scarce resource** — Atlan reports a 5× accuracy gain for one customer's
+  agent with the model and data unchanged (vendor-reported)
 - The design principle: **7 prescriptions for agentic KM systems** — build the spiral, not the answer
 
 ## Tech

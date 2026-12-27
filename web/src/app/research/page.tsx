@@ -58,15 +58,59 @@ const MATRIX_ROWS = [
   },
 ];
 
-const CASES = [
-  { name: "NotCo / Giuseppe", tag: "Food tech", lesson: "Machine knowledge without shared context fails; tacit machine knowledge is portable and sellable." },
-  { name: "Matsushita Home Bakery", tag: "Appliances", lesson: "The externalization benchmark — AI lowers articulation cost but sharpens the ineffability critique." },
-  { name: "Coding agents → rules", tag: "Software", lesson: "Human review is the highest-quality knowledge source (39% of rules); governance prevents ossification." },
-  { name: "JPMorgan & Walmart agents", tag: "Banking / retail", lesson: "Combination and internalization run at machine scale; trust and context determine adoption." },
-  { name: "Glean · Shelf.io · Atlan", tag: "Enterprise KM", lesson: "Shared context is the scarce resource — 5× accuracy with unchanged model and data." },
-  { name: "LLM expert interviews", tag: "Consulting", lesson: "Machines elicit brilliantly but articulate unreliably — hybrid, human-validated externalization." },
-  { name: "Khanmigo", tag: "Education", lesson: "Internalization can be engineered and measured (6.1% next-item gain); practice remains irreplaceable." },
+const REPO = "https://github.com/nvmmonsalud/nonaka-spiral-lab/blob/main";
+const PAPER_URL = `${REPO}/results/paper.md`;
+const CASE_STUDIES_URL = `${REPO}/results/case-studies.md`;
+const SOURCES_URL = `${REPO}/research/sources.md`;
+
+interface Source { label: string; href: string }
+
+/**
+ * One card per case in results/case-studies.md, in that file's order. A figure
+ * in `lesson` is stated the way its source states it and says who reported it:
+ * all three figures here come from the organization that benefits from them.
+ * `sources` lists the primary source first; a case with none is cited in `cite`.
+ */
+const CASES: { name: string; tag: string; lesson: string; sources: Source[]; cite?: string }[] = [
+  {
+    name: "NotCo / Giuseppe", tag: "Food tech",
+    lesson: "Machine knowledge without shared context fails; tacit machine knowledge is portable and sellable.",
+    sources: [{ label: "Chatterji, Rock & Talamàs 2026, arXiv:2606.29227", href: "https://arxiv.org/abs/2606.29227" }],
+  },
+  {
+    name: "Matsushita Home Bakery", tag: "Appliances",
+    lesson: "The externalization benchmark — AI lowers articulation cost but sharpens the ineffability critique.",
+    sources: [],
+    cite: "Nonaka & Takeuchi 1995, The Knowledge-Creating Company (book)",
+  },
+  {
+    name: "Coding agents → rules", tag: "Software",
+    lesson: "In one deployment, 7 of an agent's first 18 behavioral rules (39%) came from human reviewers, the largest single source; governance prevents ossification.",
+    sources: [{ label: "Aggarwal & Ghalaty 2026, arXiv:2607.13091, Table II", href: "https://arxiv.org/abs/2607.13091" }],
+  },
+  {
+    name: "JPMorgan & Walmart agents", tag: "Banking / retail",
+    lesson: "Combination and internalization run at machine scale; trust and context determine adoption.",
+    sources: [{ label: "MIT Sloan 2026, Agentic AI, explained", href: "https://mitsloan.mit.edu/ideas-made-to-matter/agentic-ai-explained" }],
+  },
+  {
+    name: "Glean · Shelf.io · Atlan", tag: "Enterprise KM",
+    lesson: "Shared context is the scarce resource: Atlan reports a 5× gain in response accuracy for one customer's revenue-analysis agent after grounding it in shared context, with the model and data unchanged (vendor-reported).",
+    sources: [{ label: "Atlan 2026, Agent Context Layer vs Knowledge Base", href: "https://atlan.com/know/ai-agent/agent-context-layer-vs-knowledge-base" }],
+  },
+  {
+    name: "LLM expert interviews", tag: "Consulting",
+    lesson: "Machines elicit brilliantly but articulate unreliably — hybrid, human-validated externalization.",
+    sources: [{ label: "van den Bent, Pernisch & Schlobach 2025, Semantic Web Journal", href: "https://www.semantic-web-journal.net/system/files/swj3868.pdf" }],
+  },
+  {
+    name: "Khanmigo", tag: "Education",
+    lesson: "Internalization can be engineered and measured: Khan Academy reports a 6.1% gain in next-item correctness when its tutor is given the student's learning record (self-reported, from its own product tests); practice remains irreplaceable.",
+    sources: [{ label: "Khan Academy 2026, How Khan Academy Is Building a Better AI Tutor", href: "https://blog.khanacademy.org/how-khan-academy-is-building-a-better-ai-tutor-our-most-recent-learnings" }],
+  },
 ];
+
+const external = { target: "_blank", rel: "noopener noreferrer" } as const;
 
 export default function ResearchPage() {
   return (
@@ -88,6 +132,11 @@ export default function ResearchPage() {
             <span>·</span>
             <span>7 real-world cases</span>
           </div>
+          <p className="sub" style={{ fontSize: 14, marginTop: 16 }}>
+            Read <a href={PAPER_URL} {...external}>the paper</a>,{" "}
+            <a href={CASE_STUDIES_URL} {...external}>the seven case studies</a> and{" "}
+            <a href={SOURCES_URL} {...external}>the source list</a>.
+          </p>
         </div>
       </div>
 
@@ -106,7 +155,8 @@ export default function ResearchPage() {
         <h2>SECI × AI: what actually exists</h2>
         <p className="lede">
           Only Combination is industrialized. The others are emerging — and the
-          bottleneck is shared context, not raw knowledge.
+          bottleneck is shared context, not raw knowledge. The maturity ratings are the
+          paper&apos;s own assessment (<a href={PAPER_URL} {...external}>section 4</a>), not a measurement.
         </p>
         <div className="tablewrap">
           <table>
@@ -142,14 +192,25 @@ export default function ResearchPage() {
         <p className="eyebrow">02 · Real-world cases</p>
         <h2>Seven cases, one pattern: AI as participant, not tool</h2>
         <div className="grid grid-2">
-          {CASES.map((c) => (
+          {CASES.map((c, i) => (
             <div className="card" key={c.name}>
               <p className="mono-label">{c.tag}</p>
               <h3>{c.name}</h3>
               <p>{c.lesson}</p>
+              <p style={{ fontSize: 12, marginTop: 10, color: "var(--gray-500)" }}>
+                Source:{" "}
+                {c.sources.map((source) => (
+                  <span key={source.href}><a href={source.href} {...external}>{source.label}</a> · </span>
+                ))}
+                {c.cite && <span>{c.cite} · </span>}
+                <a href={CASE_STUDIES_URL} {...external}>case study {i + 1}</a>
+              </p>
             </div>
           ))}
         </div>
+        <p style={{ fontSize: 13, marginTop: 16, color: "var(--gray-700)" }}>
+          Figures are quoted as their sources report them. None has been independently replicated here.
+        </p>
       </section>
 
       <section>
