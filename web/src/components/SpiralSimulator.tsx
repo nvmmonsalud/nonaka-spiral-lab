@@ -9,7 +9,7 @@ import HistoryChart from "./HistoryChart";
 import ParticleInspector from "./ParticleInspector";
 import SimulationCanvas from "./SimulationCanvas";
 import { DEFAULT_PARAMS, PARAM_KEYS, PARAM_SPECS, findMatchingPresetId, parseParams, type ParamKey } from "../lib/sim-config";
-import { parseRunSeed } from "../lib/run-config";
+import { parseLinkLocale, parseRunSeed, withLinkLocale } from "../lib/run-config";
 import { createSimulation, DEFAULT_SEED, getSimulationSample, stepSimulation, TICKS_PER_SECOND, type SimulationState } from "../lib/simulation";
 import { getEventCopy, getPresetCopy, translate, type Locale } from "../lib/simulator-copy";
 import type { SimParams } from "../lib/spiral-engine";
@@ -54,10 +54,14 @@ export default function SpiralSimulator() {
     initialized.current = true;
     const parsed = parseParams(window.location.search, DEFAULT_PARAMS);
     const parsedSeed = parseRunSeed(window.location.search);
+    // The language comes first so that a problem with the link is reported in it.
+    const linkLocale = parseLinkLocale(window.location.search) ?? "en";
+    // URL hydration intentionally updates the prerendered defaults once, here and below.
+    setLocale(linkLocale);
     if (!parsed.ok || !parsedSeed.ok) {
-      // URL hydration intentionally updates the prerendered defaults once.
+      const reason = !parsed.ok ? parsed.error : !parsedSeed.ok ? parsedSeed.error : "";
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setNotice({ kind: "error", text: !parsed.ok ? parsed.error : !parsedSeed.ok ? parsedSeed.error : "" });
+      setNotice({ kind: "error", text: translate(linkLocale, "linkInvalid").replace("{found}", reason) });
     } else if (parsed.value || parsedSeed.value !== null) {
       resetWith(parsed.value ?? DEFAULT_PARAMS, DEFAULT_PARAMS, parsedSeed.value ?? DEFAULT_SEED);
     }
@@ -82,6 +86,18 @@ export default function SpiralSimulator() {
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
   }, [running]);
+  // The page is prerendered in English; the document language follows the choice
+  // while the simulator is open and goes back when the reader leaves it.
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    return () => { document.documentElement.lang = "en"; };
+  }, [locale]);
+  // The choice lives in the address, not in browser storage: a reload keeps it and
+  // a copied address carries it. replaceState, because this is not a navigation.
+  const changeLocale = (next: Locale) => {
+    setLocale(next);
+    window.history.replaceState(null, "", withLinkLocale(window.location.href, next));
+  };
   const pause = () => { setRunning(!running); setRuns(runsRef.current); };
   const step = () => {
     const next = { primary: stepSimulation(runsRef.current.primary), comparison: stepSimulation(runsRef.current.comparison) };
@@ -125,7 +141,7 @@ export default function SpiralSimulator() {
     <h3>{t("eventLog")}</h3>{state.events.length ? <ol className={styles.events}>{state.events.slice().reverse().map(event => <li key={event.id}>{(event.tick / TICKS_PER_SECOND).toFixed(1)} {t("seconds")} · {getEventCopy(locale, event)}</li>)}</ol> : <p>{t("noEvents")}</p>}
   </div>;
   return <>
-    <div className="hero" lang={locale}><div className="inner"><div className={styles.actions}><label>{t("language")} <select value={locale} onChange={e => setLocale(e.target.value as Locale)}><option value="en">English</option><option value="ja">日本語</option></select></label></div><h1>{t("title")}</h1><p className="sub">{t("intro")}</p><p>{t("illustrative")}</p></div></div>
+    <div className="hero" lang={locale}><div className="inner"><div className={styles.actions}><label>{t("language")} <select value={locale} onChange={e => changeLocale(e.target.value as Locale)}><option value="en">English</option><option value="ja">日本語</option></select></label></div><h1>{t("title")}</h1><p className="sub">{t("intro")}</p><p>{t("illustrative")}</p></div></div>
     <nav lang={locale}><div className="inner"><Link href="/">{t("home")}</Link><Link href="/workshop">{t("manualWorkshop")}</Link><Link href="/research">{t("research")}</Link></div></nav>
     <section lang={locale}><GuidedWorkshop locale={locale} /><p className={styles.legend}>{["legendHuman", "legendAgent", "legendCorrupted", "legendLevel"].map(key => <span key={key}>{t(key)}</span>)}</p><p className={styles.legend}>{t("corruptedRule")}</p><div className={styles.layout}>
       <div className={styles.main}><div className={styles.actions}><button className="btn" onClick={pause}>{t(running ? "pause" : "resume")}</button><button className="btn ghost" onClick={step} disabled={running}>{t("step")}</button><button className="btn ghost" onClick={() => resetWith(paramsRef.current, comparisonParamsRef.current, seedRef.current)}>{t("reset")}</button><span>{t(running ? "running" : "paused")} · {(runs.primary.tick / TICKS_PER_SECOND).toFixed(1)} {t("seconds")}</span></div>

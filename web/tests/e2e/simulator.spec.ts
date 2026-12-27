@@ -87,3 +87,42 @@ test("replay imports restore seed and invalid imports preserve the current run",
   await expect(page.getByRole("alert").filter({ hasText: "エンジンのバージョン 2 で保存されました" })).toBeVisible();
   await expect(page.getByText("停止中 · 2.0 秒", { exact: true })).toBeVisible();
 });
+
+test("the language survives a reload, travels in a share link and is used for link errors", async ({ page }) => {
+  await page.goto("/simulator?seed=5");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("ja");
+  await expect(page.getByRole("heading", { level: 1, name: "知識スパイラル・ラボ" })).toBeVisible();
+  await expect(page).toHaveURL(/[?&]seed=5&lang=ja$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "ja");
+
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "知識スパイラル・ラボ" })).toBeVisible();
+  await expect(page.getByRole("spinbutton", { name: "シード", exact: true })).toHaveValue("5");
+
+  // The shared link names every lever, the seed and the language, and opens the same way elsewhere.
+  await page.getByRole("button", { name: "リンクをコピー", exact: true }).click();
+  await expect(page).toHaveURL(/humans=6.*seed=5&lang=ja$/);
+  const shared = page.url();
+  const other = await page.context().newPage();
+  await other.goto(shared);
+  await expect(other.getByRole("heading", { level: 1, name: "知識スパイラル・ラボ" })).toBeVisible();
+  await other.close();
+
+  // Switching back is kept too, and a link that names no language opens in English.
+  await page.getByRole("combobox", { name: "言語", exact: true }).selectOption("en");
+  await expect(page).toHaveURL(/lang=en$/);
+  await page.goto("/simulator?seed=5");
+  await expect(page.getByRole("heading", { level: 1, name: "Knowledge Spiral Lab" })).toBeVisible();
+
+  // A link that cannot be applied says so in the language it asks for.
+  await page.goto("/simulator?humans=99&lang=ja");
+  await expect(page.getByRole("alert").filter({ hasText: "このリンクを適用できなかったため" })).toContainText("humans must be between 0 and 12");
+  await page.goto("/simulator?humans=99");
+  await expect(page.getByRole("alert").filter({ hasText: "This link could not be applied" })).toBeVisible();
+
+  // Leaving the simulator returns the document to the language the other pages are written in.
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+});

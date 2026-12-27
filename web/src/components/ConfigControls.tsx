@@ -51,7 +51,7 @@ export default function ConfigControls({ getParams, getSeed, getGeneration, onAp
   );
 
   const copyLink = async () => {
-    const link = buildReplayUrl(window.location.href, getParams(), getSeed());
+    const link = buildReplayUrl(window.location.href, getParams(), getSeed(), locale);
     // Put the configuration in the address bar too: a reload keeps it, and if the
     // clipboard is blocked the user can still copy it from there. replaceState, not
     // pushState: this is not a navigation, and Back should not step through snapshots.
