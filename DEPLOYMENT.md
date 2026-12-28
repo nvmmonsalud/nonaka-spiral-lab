@@ -125,6 +125,13 @@ rebuild:
   path; Vercel's own Deployment Checks would be a second layer, but none are
   configured on this project. The rule is not independent review: see the caveat
   in Option 2 about workflow and dependency edits.
+- **Production is checked after every deploy.** The *Production check* workflow
+  asks the live site for each page, its title and the response headers that
+  `web/next.config.ts` defines, after each production deployment and once a day.
+  A failure opens an issue titled "Production check is failing", or adds a comment
+  to it if one is already open; close it yourself once a later run passes. To run
+  the same check by hand: `node web/scripts/check-production.mjs https://your-site.example`.
+  The workflow checks only this project's own deployment and is skipped in forks.
 - **Recovery procedure.** If production is broken, promote the previous known-good
   deployment in Vercel (below), leaving GitHub branch protection enabled. Verify
   the production URL after promotion, then repair CI or prepare the fix on a

@@ -1,0 +1,87 @@
+name: Production check
+
+# Asks the live site whether it is still what this repository says it is: every
+# page answers, shows its own title and carries the response headers that
+# web/next.config.ts defines. CI proves those on a local build; nothing else
+# looks at production.
+#
+# It runs after Vercel reports a production deployment, once a day in case
+# something changes without a deployment (a host setting, an expired domain),
+# and on demand.
+
+on:
+  deployment_status:
+  schedule:
+    - cron: "23 3 * * *" # daily, 03:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SITE_URL: https://nonaka-spiral-lab.vercel.app
+
+jobs:
+  # Not named `build`: that name is the required check on `main`, and this
+  # workflow must never be able to satisfy it.
+  check:
+    name: check production
+    # Forks have no business checking this deployment. A deployment event counts
+    # only when it is a production deployment that succeeded.
+    if: >-
+      github.repository == 'nvmmonsalud/nonaka-spiral-lab' &&
+      (github.event_name != 'deployment_status' ||
+       (github.event.deployment_status.state == 'success' &&
+        github.event.deployment.environment == 'Production'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # On the job, not the workflow: Vercel also reports every preview deployment,
+    # and those skipped runs must not be able to displace a real check that is waiting.
+    concurrency:
+      group: production-check
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      # No `npm ci`: the script uses nothing but Node, so no dependency code runs here.
+      - name: Check the live site
+        working-directory: web
+        run: node scripts/check-production.mjs "$SITE_URL"
+
+  # A failed run triggered by a deployment or the schedule notifies nobody
+  # reliably, so a failure is written down where the maintainer will see it.
+  # This job runs none of the repository's code and is the only place with
+  # permission to write, and only to issues.
+  report:
+    name: report failure
+    needs: check
+    if: failure() && github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      TITLE: Production check is failing
+    steps:
+      - name: Open or update the issue
+        run: |
+          body="The production check failed for $SITE_URL on $(date -u +%F) (trigger: $GITHUB_EVENT_NAME). Details: $RUN_URL"
+          existing="$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$TITLE" --label bug --body "$body
+
+          This issue was opened by the Production check workflow. It is not closed automatically: close it once a later run passes."
+          fi
