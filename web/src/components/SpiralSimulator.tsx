@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import presetsData from "../../data/presets.json";
 import ConfigControls, { type ConfigNotice } from "./ConfigControls";
@@ -8,6 +8,7 @@ import GuidedWorkshop from "./GuidedWorkshop";
 import HistoryChart from "./HistoryChart";
 import ParticleInspector from "./ParticleInspector";
 import SimulationCanvas from "./SimulationCanvas";
+import { describeLever, getLeverHint } from "../lib/lever-display";
 import { DEFAULT_PARAMS, PARAM_KEYS, PARAM_SPECS, findMatchingPresetId, parseParams, type ParamKey } from "../lib/sim-config";
 import { parseLinkLocale, parseRunSeed, withLinkLocale } from "../lib/run-config";
 import { createSimulation, DEFAULT_SEED, getSimulationSample, stepSimulation, TICKS_PER_SECOND, type SimulationState } from "../lib/simulation";
@@ -157,19 +158,33 @@ export default function SpiralSimulator() {
 }
 
 function ConfigFields({ which, values, locale, onPreset, onChange }: { which: "primary" | "comparison"; values: SimParams; locale: Locale; onPreset: (which: "primary" | "comparison", id: string) => void; onChange: (which: "primary" | "comparison", key: ParamKey, value: number) => void }) {
+  const titleId = useId();
   const t = (key: string) => translate(locale, key);
   const presetId = findMatchingPresetId(values, presetsData.presets);
   const presetCopy = presetId ? getPresetCopy(locale, presetId) : null;
-  return <div className="card">
-    <h3>{t(which === "primary" ? "primaryRun" : "comparisonRun")}</h3>
+  return <div className="card" role="group" aria-labelledby={titleId}>
+    <h3 id={titleId}>{t(which === "primary" ? "primaryRun" : "comparisonRun")}</h3>
     <label className={styles.field}>{t(which === "primary" ? "preset" : "comparisonPreset")}
       <select value={presetId} onChange={e => onPreset(which, e.target.value)}>
         <option value="">—</option>{presetsData.presets.map(p => <option key={p.id} value={p.id}>{getPresetCopy(locale, p.id).name}</option>)}
       </select>
     </label>
     {presetCopy && <p className={styles.muted}><strong>{presetCopy.tagline}</strong><br />{presetCopy.description}</p>}
-    {PARAM_KEYS.map(key => <label key={key} className={styles.field}>{t(key)} <span>{PARAM_SPECS[key].integer ? values[key] : `${Math.round(values[key] * 100)}%`}</span>
-      <input type="range" min={PARAM_SPECS[key].min} max={PARAM_SPECS[key].max} step={PARAM_SPECS[key].integer ? 1 : 0.01} value={values[key]} onChange={e => onChange(which, key, Number(e.target.value))} />
-    </label>)}
+    {PARAM_KEYS.map(key => {
+      const { min, max, integer } = PARAM_SPECS[key];
+      const value = values[key];
+      const { label, valueText, offGrid } = describeLever(key, value, locale);
+      const hint = getLeverHint(key, value, locale);
+      const hintId = `${titleId}-${key}`;
+      return <div key={key}>
+        <label className={styles.field}>
+          {t(key)} <span className={offGrid ? styles.exactValue : undefined}>{label}</span>
+          <input type="range" min={min} max={max} step={integer ? 1 : 0.01} value={value}
+            aria-valuetext={valueText} aria-describedby={hint ? hintId : undefined}
+            onChange={e => onChange(which, key, Number(e.target.value))} />
+        </label>
+        {hint && <p id={hintId} className={styles.leverHint}>{hint}</p>}
+      </div>;
+    })}
   </div>;
 }

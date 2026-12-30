@@ -7,11 +7,35 @@ import { exportReplay, importReplay } from "../src/lib/run-config";
 import { DEFAULT_PARAMS } from "../src/lib/sim-config";
 import { ENGINE_VERSION } from "../src/lib/simulation";
 import GuidedWorkshop from "../src/components/GuidedWorkshop";
+import SpiralSimulator from "../src/components/SpiralSimulator";
 import type { SimulationEvent } from "../src/lib/simulation";
 
 const keys = `title intro illustrative language humans agents baRedundancy baChaos baAutonomy feedbackRate machineTransfer hallucinationRisk seed applySeed pause resume reset step compare primaryRun comparisonRun comparisonPreset sameSeed score cycles transfers levelProgress topLevel failures repairs corrupted meanLevel individual group organization interOrganization socialization externalization combination internalization tacit explicit history historyDescription rollingHistory exportCsv inspector selectParticle noParticles particle human agent quadrant level status healthy lastTransition noTransition eventLog noEvents copyLink exportJson importJson copied clipboardFailed exported imported importTooLarge importUnreadable importNotJson importRepeatedKey importNotReplay importFormatVersion importEngineVersion importUnknownField importSeed importLevers invalidSeed linkInvalid home manualWorkshop research preset seconds running paused workshopTitle workshopOpen workshopExit workshopBack workshopNext workshopNotes workshopDownload workshopDownloadHelp workshopDownloaded workshopPredictTitle workshopPredictPrompt workshopObserveTitle workshopObservePrompt workshopCompareTitle workshopComparePrompt`.split(" ");
 
 describe("simulator copy", () => {
+  it("renders the applicable rules and accessible values with the default levers", () => {
+    const html = renderToStaticMarkup(createElement(SpiralSimulator));
+    for (const hint of [
+      "Above 60% (0.6): agents may transfer knowledge directly.",
+      "At or above 25% (0.25): no context loss during combination.",
+      "At or below 70% (0.7): no regression on failed conversions.",
+      "In v4, feedback affects conversion chances even without humans. Repairs require at least one human.",
+    ]) expect(html).toContain(hint);
+
+    const sliders = html.match(/<input[^>]*type="range"[^>]*>/g) ?? [];
+    expect(sliders).toHaveLength(8);
+    expect(sliders.every(slider => slider.includes("aria-valuetext="))).toBe(true);
+    expect(sliders.filter(slider => slider.includes("aria-describedby="))).toHaveLength(4);
+  });
+  it("explains each strict threshold and the two roles of feedback in Japanese", () => {
+    expect(translate("ja", "transferEligible")).toBe("60%（0.6）超：機械間移転が起こることがあります。");
+    expect(translate("ja", "transferIneligible")).toBe("60%（0.6）以下：機械間移転は起こりません。");
+    expect(translate("ja", "contextRisk")).toBe("25%（0.25）未満：連結化で文脈が失われることがあります。");
+    expect(translate("ja", "noContextRisk")).toBe("25%（0.25）以上：連結化で文脈は失われません。");
+    expect(translate("ja", "regressionPossible")).toBe("70%（0.7）超：変換に失敗すると後退することがあります。");
+    expect(translate("ja", "noRegression")).toBe("70%（0.7）以下：変換に失敗しても後退しません。");
+    expect(translate("ja", "feedbackRule")).toBe("v4では人間がいなくても、フィードバック率が変換の確率に影響します。修復には人間が1人以上必要です。");
+  });
   it("provides every shared and workshop label in both languages", () => {
     for (const key of keys) {
       expect(translate("en", key), key).toBeTruthy();
