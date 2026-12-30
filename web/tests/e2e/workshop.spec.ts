@@ -221,6 +221,137 @@ for (const width of [1280, 375]) {
   });
 }
 
+const mainKey = "knowledge-spiral-workshop-draft-v1";
+const expandedKey = "knowledge-spiral-workshop-v1";
+const mainV1 = { version: 1, task: "Earlier cards", conditions: "Desk", observations: "青", sources: "Guide", reviewer: "Reviewer", status: "reviewed" };
+const expandedDraft = { ...example, task: "Earlier practice", observations: "", reflection: "再練習", practiceResult: "completed" };
+const expandedV1 = { ...expandedDraft, version: 1, observations: undefined };
+const savedCopies = {
+  [key]: JSON.stringify(example, null, 2),
+  [mainKey]: JSON.stringify(mainV1),
+  [expandedKey]: JSON.stringify(expandedV1),
+  unrelated: "keep",
+};
+
+function taskAtLimit(draft: { task: string }) {
+  return draft.task + "紙".repeat(100_000 - JSON.stringify(draft).length);
+}
+const largeMain = JSON.stringify({ ...mainV1, task: taskAtLimit(mainV1) });
+const largeExpanded = JSON.stringify({ ...expandedV1, task: taskAtLimit(expandedV1) });
+
+async function openWithCopies(page: Page, copies: Record<string, string>) {
+  await page.addInitScript((items) => {
+    for (const [name, value] of Object.entries(items)) localStorage.setItem(name, value);
+  }, copies);
+  await openWorkshop(page);
+}
+
+async function expectSizeRecovery(page: Page) {
+  const alert = page.getByRole("main").getByRole("alert");
+  await expect(alert).toContainText(/100,000.*Keep the original.*shorten a duplicate.*try again/);
+  await expect(alert).toContainText(/10万文字.*元のデータ.*コピー.*短く.*もう一度/);
+  await expect(alert).not.toContainText(/Earlier cards|Earlier practice|再練習/);
+}
+
+test("only files over 400,000 bytes are refused before reading the JSON text", async ({ page }) => {
+  await openWorkshop(page);
+  const reads = await page.evaluateHandle(() => {
+    const sizes: number[] = [];
+    const read = File.prototype.text;
+    File.prototype.text = function () {
+      sizes.push(this.size);
+      return read.call(this);
+    };
+    return sizes;
+  });
+  const overhead = Buffer.byteLength(JSON.stringify({ ...mainV1, task: "" }));
+  for (const bytes of [399_999, 400_000, 400_001]) {
+    await page.locator("#workshop-task").fill(`Keep this edit: ${bytes}`);
+    await importJSON(page, JSON.stringify({ ...mainV1, task: "x".repeat(bytes - overhead) }));
+    await expect(page.getByRole("main").getByRole("alert")).toContainText("Import failed");
+    await expect(page.locator("#workshop-task")).toHaveValue(`Keep this edit: ${bytes}`);
+  }
+  expect(await reads.jsonValue()).toEqual([399_999, 400_000]);
+});
+
+for (const [problem, legacyKey, contents] of [
+  ["mixed", mainKey, JSON.stringify({ ...mainV1, actions: "Keep this step" })],
+  ["oversized main", mainKey, largeMain],
+  ["oversized expanded", expandedKey, largeExpanded],
+] as const) {
+  for (const route of ["file", "earlier copy"]) {
+    test(`${route}: refuses ${problem} v1 before asking to replace an edited review`, async ({ page }) => {
+      await page.setViewportSize({ width: route === "file" ? 375 : 1280, height: 900 });
+      const copies = { ...savedCopies, [legacyKey]: contents };
+      await openWithCopies(page, copies);
+      await expect(page.locator("#workshop-task")).toHaveValue(example.task);
+      await page.locator("#workshop-reflection").fill("This tab only / 未保存");
+      await page.getByRole("checkbox").check();
+      await expect(page.locator("#workshop-review-status")).toHaveValue("reviewed");
+      const fields = () => page.locator("fieldset").evaluate((form) => Array.from(
+        form.querySelectorAll<HTMLTextAreaElement | HTMLInputElement | HTMLSelectElement>("textarea, input[type=date], select"),
+        (field) => [field.id, field.value],
+      ));
+      const before = await fields();
+      const questions: string[] = [];
+      page.on("dialog", (dialog) => { questions.push(dialog.message()); return dialog.accept(); });
+      if (route === "file") await importJSON(page, contents);
+      else await page.getByRole("button", { name: legacyKey === mainKey ? /Load earlier main/ : /Load earlier workshop/ }).click();
+
+      // Resolve on refusal OR an erroneous replacement, never by waiting for a dialog.
+      const alert = page.getByRole("main").getByRole("alert");
+      await expect(alert.or(page.getByRole("status").filter({ hasText: /Imported into|Earlier copy loaded/ }))).toBeVisible();
+      expect(questions).toEqual([]);
+      expect(await fields()).toEqual(before);
+      await expect(page.getByRole("checkbox")).toBeChecked();
+      await expect(page.getByRole("status")).toContainText("Unsaved changes");
+      expect(await page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
+      expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(copies);
+      await expect(alert).not.toContainText(/Keep this step|This tab only/);
+      if (problem === "mixed") await expect(alert).toContainText(route === "file" ? "Import failed" : "Could not load earlier copy");
+      else await expectSizeRecovery(page);
+    });
+  }
+}
+
+for (const storageKey of [key, mainKey, expandedKey]) {
+  test(`initial load reports an unexportable v1 without rewriting ${storageKey}`, async ({ page }) => {
+    const copies = { [storageKey]: storageKey === mainKey ? largeMain : largeExpanded, unrelated: "keep" };
+    await openWithCopies(page, copies);
+    expect(await page.getByRole("status").innerText()).toContain("Current form is empty");
+    await expect(page.locator("#workshop-task")).toHaveValue("");
+    await expectSizeRecovery(page);
+    expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(copies);
+  });
+}
+
+test("a shortened expanded duplicate replaces edits with consent and exports a reviewed v2 at the limit", async ({ page }) => {
+  const copies = { ...savedCopies, [expandedKey]: largeExpanded };
+  await openWithCopies(page, copies);
+  await page.locator("#workshop-task").fill("Unsaved edit");
+  const questions: string[] = [];
+  page.on("dialog", (dialog) => { questions.push(dialog.message()); return dialog.accept(); });
+  await page.getByRole("button", { name: /Load earlier workshop copy/ }).click();
+  expect(questions).toEqual([]);
+  await expectSizeRecovery(page);
+
+  const expected = { ...expandedDraft, task: taskAtLimit(expandedDraft) };
+  await importJSON(page, JSON.stringify({ ...expandedV1, task: expected.task }));
+  await expect(page.getByRole("status")).toContainText("Imported into this tab only");
+  expect(questions).toEqual([expect.stringMatching(/Replace.*unsaved.*file/i)]);
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  await expect(page.locator("#workshop-review-status")).toHaveValue("reviewed");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: /^Export JSON/ }).click(),
+  ]);
+  const json = await readFile(await download.path(), "utf8");
+  expect(json).toHaveLength(100_000);
+  const exported: unknown = JSON.parse(json);
+  expect(exported).toEqual(expected);
+  expect(await page.evaluate(() => ({ ...localStorage }))).toEqual(copies);
+});
+
 test("both legacy storage copies stay accessible and migration is explicit", async ({ page }) => {
   const mainLegacy = { version: 1, task: "Main task", conditions: "", observations: "Main observation", sources: "", reviewer: "Reviewer", status: "reviewed" };
   const expandedLegacy: Record<string, unknown> = { ...createDraft(), version: 1, task: "Snapshot task", prediction: "Prediction" };

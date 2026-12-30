@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
-import { createDraft, parseDraft, serializeDraft, type WorkshopDraft as Draft } from "@/lib/workshop/draft";
+import { createDraft, NormalizedDraftTooLargeError, parseDraft, serializeDraft, type WorkshopDraft as Draft } from "@/lib/workshop/draft";
 import { useWorkshopSession, type DraftSession } from "./WorkshopSession";
 
 const storageKey = "knowledge-spiral-workshop-draft-v2";
@@ -18,6 +18,12 @@ const fields = [
   ["followUpNotes", "Follow-up notes / フォローアップのメモ"],
 ] as const;
 const caseFields = new Set(["task", "conditions", "observations", "cues", "alternatives", "actions", "rationale", "exceptions", "escalation", "sources", "reviewer", "reviewDate"]);
+
+function loadErrorMessage(cause: unknown, fallback: string) {
+  return cause instanceof NormalizedDraftTooLargeError
+    ? "This draft would exceed 100,000 characters in version 2. Nothing was changed. Keep the original, shorten a duplicate, and try again. / バージョン2の形式では下書きが10万文字を超えます。データは変更していません。元のデータはそのまま残し、コピーの文章を短くしてから、もう一度お試しください。"
+    : fallback;
+}
 
 export default function WorkshopDraft() {
   const session = useWorkshopSession();
@@ -80,11 +86,11 @@ export default function WorkshopDraft() {
         } else {
           setMessage("Not saved. Edits stay in this tab until reload. / 未保存。再読み込みすると変更は失われます。");
         }
-      } catch {
+      } catch (cause) {
         if (remembered) {
           setError("Could not check earlier saved copies. This tab's draft is intact. / 以前の保存データを確認できませんでした。このタブの下書きは保持されています。");
         } else {
-          setError("Saved draft could not be loaded. Stored data was not changed. / 保存済み下書きを読み込めませんでした。保存データは変更していません。");
+          setError(loadErrorMessage(cause, "Saved draft could not be loaded. Stored data was not changed. / 保存済み下書きを読み込めませんでした。保存データは変更していません。"));
           setMessage("Current form is empty / 現在のフォームは空です");
         }
       } finally {
@@ -186,9 +192,9 @@ export default function WorkshopDraft() {
       const value = localStorage.getItem(key);
       if (value === null) throw new Error("Missing copy");
       replace(parseDraft(value), "earlier", requestRevision);
-    } catch {
+    } catch (cause) {
       if (requestRevision !== revision.current) return;
-      setError("Could not load earlier copy; current draft is unchanged. / 以前のデータを読み込めませんでした。現在の下書きは変更していません。");
+      setError(loadErrorMessage(cause, "Could not load earlier copy; current draft is unchanged. / 以前のデータを読み込めませんでした。現在の下書きは変更していません。"));
     }
   }
 
@@ -201,9 +207,9 @@ export default function WorkshopDraft() {
       // Reject very large files before reading; UTF-8 needs at most four bytes per character.
       if (file.size > 400_000) throw new Error("File too large");
       replace(parseDraft(await file.text()), "file", requestRevision);
-    } catch {
+    } catch (cause) {
       if (requestRevision !== revision.current) return;
-      setError("Import failed. Current draft and saved copy are unchanged. Use valid version-1 or version-2 JSON up to 100,000 characters. / 読み込みに失敗しました。現在の下書きと保存済みデータは変更していません。有効なバージョン1または2のJSONを10万文字以内で指定してください。");
+      setError(loadErrorMessage(cause, "Import failed. Current draft and saved copy are unchanged. Use valid version-1 or version-2 JSON up to 100,000 characters. / 読み込みに失敗しました。現在の下書きと保存済みデータは変更していません。有効なバージョン1または2のJSONを10万文字以内で指定してください。"));
     }
   }
 
