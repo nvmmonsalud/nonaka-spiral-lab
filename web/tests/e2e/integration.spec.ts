@@ -81,6 +81,8 @@ for (const width of [1280, 375]) {
       const download = await downloadPromise;
       const exported = await readFile((await download.path())!, "utf8");
       expect(JSON.parse(exported)).toEqual(draft);
+      page.once("dialog", (dialog) => dialog.type() === "confirm" && /^Clear the visible draft/.test(dialog.message())
+        ? dialog.accept() : dialog.dismiss());
       await page.getByRole("button", { name: "Clear draft and saved copy / 下書きと保存済みデータを消去", exact: true }).click();
       for (const label of Object.values(labels)) await expect(page.getByLabel(label, { exact: true })).toHaveValue("");
       await expect(status).toHaveValue("draft");

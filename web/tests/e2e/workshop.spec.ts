@@ -34,6 +34,11 @@ async function importJSON(page: Page, contents: string) {
   });
 }
 
+function acceptNextClear(page: Page) {
+  page.once("dialog", (dialog) => dialog.type() === "confirm" && /^Clear the visible draft/.test(dialog.message())
+    ? dialog.accept() : dialog.dismiss());
+}
+
 test("unsaved editing and reviewing do not persist after reload", async ({ page }) => {
   await openWorkshop(page);
   await expect(page.getByText("Synthetic or sanitized examples only", { exact: true })).toBeVisible();
@@ -61,6 +66,7 @@ test("save requires privacy acknowledgement, restores saved snapshot, and clear 
   await page.getByLabel("Task / 作業", { exact: true }).fill("Unsaved subsequent edit");
   await page.reload();
   await expect(page.getByLabel("Task / 作業", { exact: true })).toHaveValue("Explicitly saved synthetic task");
+  acceptNextClear(page);
   await page.getByRole("button", { name: "Clear draft and saved copy / 下書きと保存済みデータを消去", exact: true }).click();
   await expect(page.getByLabel("Task / 作業", { exact: true })).toHaveValue("");
   expect(await page.evaluate((storageKey) => localStorage.getItem(storageKey), key)).toBeNull();
@@ -117,6 +123,7 @@ test("export and local import restore all fields without storage writes, HTML ex
   const download = await downloadPromise;
   const exported = await readFile((await download.path())!, "utf8");
   expect(JSON.parse(exported)).toEqual(example);
+  acceptNextClear(page);
   await page.getByRole("button", { name: "Clear draft and saved copy / 下書きと保存済みデータを消去", exact: true }).click();
   await importJSON(page, exported);
   await expect(page.getByRole("status")).toContainText("Imported");
@@ -190,6 +197,7 @@ test("storage failures report save and deletion limitations honestly", async ({ 
   await page.getByRole("button", { name: "Save locally / このブラウザーに保存", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Save failed");
   await expect(page.getByLabel("Task / 作業", { exact: true })).toHaveValue("Synthetic task");
+  acceptNextClear(page);
   await page.getByRole("button", { name: "Clear draft and saved copy / 下書きと保存済みデータを消去", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("Some saved copies may remain");
   await expect(page.getByLabel("Task / 作業", { exact: true })).toHaveValue("");
@@ -207,6 +215,7 @@ for (const width of [1280, 375]) {
     expect(await page.getByLabel("Conditions / 条件", { exact: true }).evaluate((element) => getComputedStyle(element).outlineStyle)).not.toBe("none");
     expect(await page.locator("main").evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
     await page.getByRole("button", { name: "Clear draft and saved copy / 下書きと保存済みデータを消去", exact: true }).focus();
+    acceptNextClear(page);
     await page.keyboard.press("Enter");
     await expect(task).toHaveValue("");
   });
