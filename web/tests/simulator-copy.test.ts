@@ -5,10 +5,9 @@ import presets from "../data/presets.json";
 import { getEventCopy, getImportFailureCopy, getPresetCopy, translate } from "../src/lib/simulator-copy";
 import { exportReplay, importReplay } from "../src/lib/run-config";
 import { DEFAULT_PARAMS } from "../src/lib/sim-config";
-import { ENGINE_VERSION } from "../src/lib/simulation";
+import { createSimulation, ENGINE_VERSION, stepSimulation } from "../src/lib/simulation";
 import GuidedWorkshop from "../src/components/GuidedWorkshop";
 import SpiralSimulator from "../src/components/SpiralSimulator";
-import type { SimulationEvent } from "../src/lib/simulation";
 
 const keys = `title intro illustrative language humans agents baRedundancy baChaos baAutonomy feedbackRate machineTransfer hallucinationRisk seed applySeed pause resume reset step compare primaryRun comparisonRun comparisonPreset sameSeed score cycles transfers levelProgress topLevel failures repairs corrupted meanLevel individual group organization interOrganization socialization externalization combination internalization tacit explicit history historyDescription rollingHistory exportCsv inspector selectParticle noParticles particle human agent quadrant level status healthy lastTransition noTransition eventLog noEvents copyLink exportJson importJson copied clipboardFailed exported imported importTooLarge importUnreadable importNotJson importRepeatedKey importNotReplay importFormatVersion importEngineVersion importUnknownField importSeed importLevers invalidSeed linkInvalid home manualWorkshop research preset seconds running paused workshopTitle workshopOpen workshopExit workshopBack workshopNext workshopNotes workshopDownload workshopDownloadHelp workshopDownloaded workshopPredictTitle workshopPredictPrompt workshopObserveTitle workshopObservePrompt workshopCompareTitle workshopComparePrompt`.split(" ");
 
@@ -69,14 +68,64 @@ describe("simulator copy", () => {
       expect(ja.description).not.toBe(en.description);
     }
   });
-  it("translates semantic events independently of their original messages", () => {
-    const event: SimulationEvent = { id: 1, tick: 2, particleId: 3, result: "stall", code: "hallucination", level: 3, particleKind: "agent", kind: "bad", msg: "untrusted original" };
-    expect(getEventCopy("en", event)).toMatch(/hallucinat/i);
-    expect(getEventCopy("ja", event)).toMatch(/幻覚/);
-    expect(getEventCopy("ja", { ...event, code: "levelUp", particleKind: "human", level: 4 })).toMatch(/4/);
-    for (const code of ["hallucination", "contextFailure", "transferRefused", "transfer", "repair", "levelUp"] as const) {
-      expect(getEventCopy("en", { ...event, code })).not.toContain("untrusted original");
-      expect(getEventCopy("ja", { ...event, code })).not.toContain("untrusted original");
+  it("names the level-4 incident and level-3 consequence at seed 42, tick 3992 in both languages", () => {
+    const run = stepSimulation(createSimulation(DEFAULT_PARAMS, 42), 3992);
+    const incident = run.events.find(event => event.tick === 3992 && event.particleId === 6);
+    if (!incident) throw new Error("Missing particle 6 incident");
+    expect([getEventCopy("en", incident), getEventCopy("ja", incident)]).toEqual([
+      "An agent at level 4 hallucinated during externalization. The corrupted knowledge fell to level 3.",
+      "レベル4のエージェントが表出化で幻覚を生成しました。破損した知識はレベル3に下がりました。",
+    ]);
+  });
+  it("distinguishes context failures with and without a drop from a repair followed by promotion", () => {
+    const run = stepSimulation(createSimulation({ ...DEFAULT_PARAMS, baRedundancy: 0.1 }, 42), 2377);
+    const entries = run.events.filter(event => [362, 1304, 2377].includes(event.tick));
+    expect(entries.map(event => getEventCopy("en", event))).toEqual([
+      "Context failure at level 1: knowledge was combined without shared meaning. The corrupted knowledge stayed at level 1.",
+      "Human feedback repaired the corrupted knowledge at level 1.",
+      "Agent knowledge advanced from level 1 to level 2.",
+      "Context failure at level 3: knowledge was combined without shared meaning. The corrupted knowledge fell to level 2.",
+    ]);
+    expect(entries.map(event => getEventCopy("ja", event))).toEqual([
+      "レベル1で共通の理解がないまま知識を連結したため、文脈が失われました。破損した知識はレベル1のままです。",
+      "人間のフィードバックで、レベル1の破損した知識が修復されました。",
+      "エージェントの知識がレベル1からレベル2に上がりました。",
+      "レベル3で共通の理解がないまま知識を連結したため、文脈が失われました。破損した知識はレベル2に下がりました。",
+    ]);
+  });
+  it("reports unchanged levels at the floor, on refusal and on repeated corruption, and both paths to level 4", () => {
+    const run = stepSimulation(createSimulation(DEFAULT_PARAMS, 42), 6321);
+    const entries = run.events.filter(event => [253, 403, 2614, 4903, 6321].includes(event.tick));
+    expect(entries.map(event => getEventCopy("en", event))).toEqual([
+      "An agent at level 1 hallucinated during externalization. The corrupted knowledge stayed at level 1.",
+      "Machine transfer refused: corrupted knowledge at level 1 needs human review.",
+      "Tacit machine knowledge crossed the organizational boundary, rising from level 3 to level 4.",
+      "Human knowledge advanced from level 3 to level 4.",
+      "An agent at level 2 hallucinated during externalization. The corrupted knowledge stayed at level 2.",
+    ]);
+    expect(entries.map(event => getEventCopy("ja", event))).toEqual([
+      "レベル1のエージェントが表出化で幻覚を生成しました。破損した知識はレベル1のままです。",
+      "レベル1の知識が破損しているため、機械間移転が拒否されました。人間による確認が必要です。",
+      "機械の暗黙知が組織の境界を越え、レベル3からレベル4に上がりました。",
+      "人間の知識がレベル3からレベル4に上がりました。",
+      "レベル2のエージェントが表出化で幻覚を生成しました。破損した知識はレベル2のままです。",
+    ]);
+  });
+  it("translates semantic events independently of their original messages and post-step levels", () => {
+    const events = [
+      ...stepSimulation(createSimulation(DEFAULT_PARAMS, 42), 2614).events,
+      ...stepSimulation(createSimulation({ ...DEFAULT_PARAMS, baRedundancy: 0.1 }, 42), 1304).events,
+    ];
+    expect(new Set(events.map(event => event.code))).toEqual(new Set([
+      "hallucination", "contextFailure", "transferRefused", "transfer", "repair", "levelUp",
+    ]));
+    for (const event of events) {
+      const altered = { ...event, msg: "untrusted original", level: event.level === 1 ? 4 : 1 };
+      for (const locale of ["en", "ja"] as const) {
+        const copy = getEventCopy(locale, altered);
+        expect(copy).not.toContain(altered.msg);
+        expect(copy).toBe(getEventCopy(locale, event));
+      }
     }
   });
   it("offers an optional, localized workshop entry point", () => {

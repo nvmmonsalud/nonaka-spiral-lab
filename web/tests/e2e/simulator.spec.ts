@@ -5,9 +5,41 @@ test.use({ reducedMotion: "reduce" });
 
 const advance = async (page: import("@playwright/test").Page, ticks: number) => {
   await page.getByRole("button", { name: "Step", exact: true }).evaluate((button, count) => {
-    for (let i = 0; i < count; i++) (button as HTMLButtonElement).click();
+    if (!(button instanceof HTMLButtonElement)) throw new Error("Expected the Step button");
+    for (let i = 0; i < count; i++) button.click();
   }, ticks);
 };
+
+for (const width of [1280, 375]) {
+  test(`seed 42: the visible log separates the level-4 incident from the fall to level 3 in both languages (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    // The Japanese selector appears only once the paused simulator has hydrated.
+    await page.goto("/simulator?seed=42&lang=ja");
+    await page.getByRole("combobox", { name: "言語", exact: true }).selectOption("en");
+    await expect(page.getByText("Paused · 0.0 seconds", { exact: true })).toBeVisible();
+    await page.getByRole("combobox", { name: "Select a particle to inspect it.", exact: true }).selectOption("6");
+    await advance(page, 3991);
+    await expect(page.getByText("4 · Inter-organization", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Step", exact: true }).click();
+    await expect(page.getByText("3 · Organization", { exact: true })).toBeVisible();
+    await expect(page.getByText("Stalled · 66.5 seconds", { exact: true })).toBeVisible();
+
+    const readEntry = async (timestamp: string) => {
+      const entry = page.getByRole("listitem").filter({ hasText: timestamp });
+      await entry.scrollIntoViewIfNeeded();
+      await expect(entry).toBeVisible();
+      await expect(entry).toBeInViewport();
+      return entry.innerText();
+    };
+    const english = await readEntry("66.5 seconds ·");
+    await page.getByRole("combobox", { name: "Language", exact: true }).selectOption("ja");
+    const japanese = await readEntry("66.5 秒 ·");
+    expect([english, japanese]).toEqual([
+      "66.5 seconds · An agent at level 4 hallucinated during externalization. The corrupted knowledge fell to level 3.",
+      "66.5 秒 · レベル4のエージェントが表出化で幻覚を生成しました。破損した知識はレベル3に下がりました。",
+    ]);
+  });
+}
 
 test("same-seed comparison, replay reset, seed sharing and CSV agree", async ({ page }) => {
   await page.goto("/simulator?seed=912");

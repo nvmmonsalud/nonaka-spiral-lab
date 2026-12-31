@@ -81,6 +81,7 @@ describe("convertParticle", () => {
     expect(out.transfers).toBe(0);
     expect(out.score).toBe(20);
     expect(out.events.map((event) => event.msg)).toEqual(["Knowledge escalated to level 2 (human)."]);
+    expect(out.events).toMatchObject([{ code: "levelUp", kind: "info", levelBefore: 1, levelAfter: 2 }]);
   });
 
   it("needs more clean cycles to reach each wider level", () => {
@@ -110,11 +111,14 @@ describe("convertParticle", () => {
     // The event reports the level the knowledge held when it was falsified.
     expect(out.events[0].msg).toMatch(/at level 3/);
     // Already corrupted knowledge has nothing further to lose.
-    convertParticle(pt, { ...P, hallucinationRisk: 1 }, scripted(0, 0));
+    const repeated = convertParticle(pt, { ...P, hallucinationRisk: 1 }, scripted(0, 0));
     expect(pt.level).toBe(2);
     const floor = make("human", "C");
-    convertParticle(floor, { ...P, baRedundancy: 0.1 }, scripted(0, 0));
+    const atFloor = convertParticle(floor, { ...P, baRedundancy: 0.1 }, scripted(0, 0));
     expect(floor).toMatchObject({ corrupted: true, level: 1 });
+    expect(out.events).toMatchObject([{ code: "hallucination", levelBefore: 3, levelAfter: 2 }]);
+    expect(repeated.events).toMatchObject([{ code: "hallucination", levelBefore: 2, levelAfter: 2 }]);
+    expect(atFloor.events).toMatchObject([{ code: "contextFailure", levelBefore: 1, levelAfter: 1 }]);
   });
 
   it("reports a machine transfer that reaches the inter-organizational level", () => {
@@ -124,6 +128,7 @@ describe("convertParticle", () => {
     expect(pt.level).toBe(4);
     expect(out.transfers).toBe(1);
     expect(out.events[0].msg).toMatch(/crossed the organizational boundary/);
+    expect(out.events).toMatchObject([{ code: "transfer", kind: "ok", levelBefore: 3, levelAfter: 4 }]);
     // At the top level a transfer still counts and scores, without a new event.
     expect(convertParticle(pt, { ...P, machineTransfer: 0.9 }, scripted(0, 0))).toMatchObject({ transfers: 1, score: 40, events: [] });
   });
@@ -149,6 +154,7 @@ describe("convertParticle", () => {
     expect(pt.corrupted).toBe(true);
     expect(pt.quad).toBe("E");
     expect(out.events[0].kind).toBe("bad");
+    expect(out.events).toMatchObject([{ code: "hallucination", levelBefore: 1, levelAfter: 1 }]);
   });
 
   it("never hallucinates humans", () => {
@@ -165,6 +171,16 @@ describe("convertParticle", () => {
     expect(out.events[0].msg).toMatch(/green milk/);
   });
 
+  it("records the actual level after each context failure, even when already corrupted", () => {
+    const pt = make("human", "C", 4);
+    const fail = () => convertParticle(pt, { ...P, baRedundancy: 0.1 }, scripted(0, 0));
+    const first = fail();
+    const repeated = fail();
+    expect(pt).toMatchObject({ level: 3, corrupted: true });
+    expect(first.events).toMatchObject([{ code: "contextFailure", kind: "bad", levelBefore: 4, levelAfter: 3 }]);
+    expect(repeated.events).toMatchObject([{ code: "contextFailure", kind: "bad", levelBefore: 3, levelAfter: 3 }]);
+  });
+
   it("counts a machine transfer as a transfer, not as a SECI cycle", () => {
     const pt = make("agent", "S");
     const out = convertParticle(pt, { ...P, machineTransfer: 0.9 }, scripted(0, 0));
@@ -174,6 +190,7 @@ describe("convertParticle", () => {
     expect(out.cycles).toBe(0);
     expect(out.transfers).toBe(1);
     expect(out.score).toBe(20);
+    expect(out.events).toEqual([]);
   });
 
   it("refuses to machine-transfer corrupted knowledge", () => {
@@ -184,6 +201,7 @@ describe("convertParticle", () => {
     expect(out.result).toBe("stall");
     expect(out.events[0].kind).toBe("warn");
     expect(out.events[0].msg).toMatch(/needs human review/);
+    expect(out.events).toMatchObject([{ code: "transferRefused", levelBefore: 2, levelAfter: 2 }]);
     expect(pt.level).toBe(2);
     expect(pt.quad).toBe("C");
     expect(pt.corrupted).toBe(true);
@@ -199,6 +217,7 @@ describe("convertParticle", () => {
     expect(pt.corrupted).toBe(false);
     expect(pt.quad).toBe("C");
     expect(out.events[0].kind).toBe("ok");
+    expect(out.events).toMatchObject([{ code: "repair", levelBefore: 1, levelAfter: 1 }]);
   });
 
   it("keeps knowledge corrupted when there is no feedback loop", () => {
@@ -318,9 +337,10 @@ describe("corrupted cycle safeguards", () => {
   it("does not repair agent knowledge when no humans are present", () => {
     const pt = make("agent", "E");
     pt.corrupted = true;
-    const out = convertParticle(pt, { ...P, humans: 0, hallucinationRisk: 0, feedbackRate: 1, machineTransfer: 0 }, scripted(0, 0.5, 0));
-    expect(pt.corrupted).toBe(true);
-    expect(out.events.some((event) => event.msg.startsWith("Feedback loop:"))).toBe(false);
+    // Only the conversion and hallucination rolls: no human means no feedback draw.
+    const out = convertParticle(pt, { ...P, humans: 0, hallucinationRisk: 0, feedbackRate: 1, machineTransfer: 0 }, scripted(0, 0.5));
+    expect(pt).toMatchObject({ quad: "C", level: 1, corrupted: true });
+    expect(out.events).toEqual([]);
   });
 
   it("does not score or escalate an unrepaired corrupted cycle", () => {
@@ -341,5 +361,9 @@ describe("corrupted cycle safeguards", () => {
     expect(pt.level).toBe(2);
     expect(out.cycles).toBe(1);
     expect(out.score).toBe(20);
+    expect(out.events).toMatchObject([
+      { code: "repair", kind: "ok", levelBefore: 1, levelAfter: 1 },
+      { code: "levelUp", kind: "info", levelBefore: 1, levelAfter: 2 },
+    ]);
   });
 });

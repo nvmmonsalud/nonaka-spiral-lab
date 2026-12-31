@@ -83,21 +83,45 @@ export function getImportFailureCopy(locale: Locale, failure: ImportFailure): st
 }
 
 export function getEventCopy(locale: Locale, event: SimulationEvent): string {
-  const who = locale === "ja" ? (event.particleKind === "human" ? "人間" : "エージェント") : event.particleKind;
-  const messages = locale === "ja" ? {
-    hallucination: `レベル${event.level}のエージェントが表出化で幻覚を生成しました。`,
-    contextFailure: "共有された意味のない知識の連結で文脈が失われました。",
-    transferRefused: "破損した知識の機械間移転が拒否されました。人間による確認が必要です。",
-    transfer: "機械の暗黙知が組織の境界を越えました。",
-    repair: "人間の判断によるフィードバックが破損した知識を修復しました。",
-    levelUp: `${who}の知識がレベル${event.level}に上がりました。`,
-  } : {
-    hallucination: `An agent at level ${event.level} hallucinated during externalization.`,
-    contextFailure: "Context failure: knowledge was combined without shared meaning.",
-    transferRefused: "Machine transfer refused: corrupted knowledge needs human review.",
-    transfer: "Tacit machine knowledge crossed the organizational boundary.",
-    repair: "Human feedback corrected corrupted knowledge.",
-    levelUp: `${who} knowledge advanced to level ${event.level}.`,
-  };
-  return messages[event.code];
+  const { code, levelBefore: before, levelAfter: after, particleKind } = event;
+  switch (code) {
+    case "hallucination":
+    case "contextFailure": {
+      const fell = after < before;
+      if (locale === "ja") {
+        const incident = code === "hallucination"
+          ? `レベル${before}のエージェントが表出化で幻覚を生成しました。`
+          : `レベル${before}で共通の理解がないまま知識を連結したため、文脈が失われました。`;
+        const consequence = fell
+          ? `破損した知識はレベル${after}に下がりました。`
+          : `破損した知識はレベル${after}のままです。`;
+        return incident + consequence;
+      }
+      const incident = code === "hallucination"
+        ? `An agent at level ${before} hallucinated during externalization.`
+        : `Context failure at level ${before}: knowledge was combined without shared meaning.`;
+      const consequence = fell
+        ? `The corrupted knowledge fell to level ${after}.`
+        : `The corrupted knowledge stayed at level ${after}.`;
+      return `${incident} ${consequence}`;
+    }
+    case "transferRefused":
+      return locale === "ja"
+        ? `レベル${before}の知識が破損しているため、機械間移転が拒否されました。人間による確認が必要です。`
+        : `Machine transfer refused: corrupted knowledge at level ${before} needs human review.`;
+    case "transfer":
+      return locale === "ja"
+        ? `機械の暗黙知が組織の境界を越え、レベル${before}からレベル${after}に上がりました。`
+        : `Tacit machine knowledge crossed the organizational boundary, rising from level ${before} to level ${after}.`;
+    case "repair":
+      return locale === "ja"
+        ? `人間のフィードバックで、レベル${before}の破損した知識が修復されました。`
+        : `Human feedback repaired the corrupted knowledge at level ${before}.`;
+    case "levelUp": {
+      const who = translate(locale, particleKind);
+      return locale === "ja"
+        ? `${who}の知識がレベル${before}からレベル${after}に上がりました。`
+        : `${who} knowledge advanced from level ${before} to level ${after}.`;
+    }
+  }
 }
