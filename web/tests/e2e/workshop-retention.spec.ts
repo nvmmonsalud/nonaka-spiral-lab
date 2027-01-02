@@ -390,6 +390,26 @@ for (const [kind, contents] of [["valid", replacement], ["invalid", "{broken"]])
   });
 }
 
+test("an earlier copy that fails to load does not cancel a file import in progress", async ({ page }) => {
+  await enter(page, { ...copies, [main]: "{broken" });
+  const finish = await delayRead(page, replacement);
+  await page.getByRole("button", { name: /Load earlier main copy/ }).click();
+  await expect(alert(page)).toContainText("Could not load earlier copy");
+  await finish();
+  await expect(task(page)).toHaveValue("Different file");
+  await expect(alert(page)).toHaveCount(0);
+});
+
+test("an earlier copy that loads supersedes a file import in progress", async ({ page }) => {
+  await enter(page, copies);
+  const finish = await delayRead(page, replacement);
+  await page.getByRole("button", { name: /Load earlier main copy/ }).click();
+  await expect(task(page)).toHaveValue("Earlier cards");
+  await finish();
+  await expect(task(page)).toHaveValue("Earlier cards");
+  await expect(alert(page)).toHaveCount(0);
+});
+
 test("an edit during replacement confirmation supersedes the accepted file", async ({ page }) => {
   await enter(page);
   await task(page).fill("Original");

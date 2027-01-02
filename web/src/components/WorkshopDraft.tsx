@@ -187,7 +187,9 @@ export default function WorkshopDraft() {
   }
 
   function loadEarlier(key: string) {
-    const requestRevision = ++revision.current;
+    // Not a new revision: a copy that fails to load, or is declined, must not cancel a file
+    // import that is still being read. A copy that does load supersedes it in apply().
+    const requestRevision = revision.current;
     try {
       const value = localStorage.getItem(key);
       if (value === null) throw new Error("Missing copy");
