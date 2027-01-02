@@ -15,8 +15,8 @@ export type HistorySample = LevelCounts & {
 };
 export type SimulationEvent = SimEvent & {
   id: number; tick: number; particleId: number; result: ConvertResult;
-  code: "hallucination" | "contextFailure" | "transferRefused" | "transfer" | "repair" | "levelUp";
-  level: number; particleKind: Particle["kind"];
+  level: number; // Post-step level, even for a repair that preceded a promotion.
+  particleKind: Particle["kind"];
 };
 export type SimulationState = {
   seed: number; rngState: number; tick: number; params: SimParams;
@@ -60,15 +60,6 @@ export function createSimulation(params: SimParams, seed: number): SimulationSta
   return state;
 }
 
-function eventCode(event: SimEvent): SimulationEvent["code"] {
-  if (event.msg.startsWith("False externalization") || event.msg.startsWith("An agent hallucinated")) return "hallucination";
-  if (event.msg.startsWith("Context failure")) return "contextFailure";
-  if (event.msg.startsWith("Machine transfer refused")) return "transferRefused";
-  if (event.msg.startsWith("Machine transfer:")) return "transfer";
-  if (event.msg.startsWith("Feedback loop:")) return "repair";
-  return "levelUp";
-}
-
 export function stepSimulation(state: SimulationState, steps = 1): SimulationState {
   if (!Number.isSafeInteger(steps) || steps < 0) throw new RangeError("Steps must be a nonnegative safe integer.");
   if (steps === 0) return state;
@@ -94,11 +85,10 @@ export function stepSimulation(state: SimulationState, steps = 1): SimulationSta
       next.cycles += outcome.cycles;
       next.transfers += outcome.transfers;
       for (const event of outcome.events) {
-        const code = eventCode(event);
         if (event.kind === "bad") next.failures++;
-        if (code === "repair") next.repairs++;
+        if (event.code === "repair") next.repairs++;
         next.events.push({ ...event, id: eventId++, tick: next.tick, particleId: particle.id,
-          result: outcome.result, code, level: particle.level, particleKind: particle.kind });
+          result: outcome.result, level: particle.level, particleKind: particle.kind });
       }
       if (next.events.length > 100) next.events.splice(0, next.events.length - 100);
     }

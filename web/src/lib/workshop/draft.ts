@@ -47,6 +47,21 @@ export function createDraft(): WorkshopDraft {
     followUpNotes: "",
   };
 }
+
+const maxJsonLength = 100_000;
+const mainV1Keys = ["version", "task", "conditions", "observations", "sources", "reviewer", "status"];
+const v2Keys = Object.keys(createDraft());
+const expandedV1Keys = v2Keys.filter((key) => key !== "observations");
+
+export class NormalizedDraftTooLargeError extends Error {}
+
+function hasExactFields(obj: Record<string, unknown>, keys: readonly string[]) {
+  return (
+    Object.keys(obj).length === keys.length &&
+    keys.every((key) => Object.hasOwn(obj, key) && (key === "version" || typeof obj[key] === "string"))
+  );
+}
+
 const dateValid = (value: string) => {
   if (!value) return true;
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -68,7 +83,7 @@ export function parseDraft(input: string): WorkshopDraft {
   const invalid = () => {
     throw new Error("Invalid workshop file. Check its fields and dates.");
   };
-  if (typeof input !== "string" || input.length > 100000) return invalid();
+  if (typeof input !== "string" || input.length > maxJsonLength) return invalid();
   const body = input.replace(/^\uFEFF/, "");
   if (findRepeatedKey(body) !== null) return invalid();
   let value: unknown;
@@ -80,36 +95,21 @@ export function parseDraft(input: string): WorkshopDraft {
   if (!value || typeof value !== "object" || Array.isArray(value))
     return invalid();
   let obj = value as Record<string, unknown>;
-  if (obj.version === 1) {
-    if (Object.hasOwn(obj, "observations")) {
-      const fields = ["task", "conditions", "observations", "sources", "reviewer"];
-      if (fields.some((key) => typeof obj[key] !== "string") ||
-          !["draft", "reviewed"].includes(obj.status as string) ||
-          (obj.status === "reviewed" && (!(obj.task as string).trim() || !(obj.reviewer as string).trim()))) return invalid();
-      obj = { ...createDraft(), task: obj.task, conditions: obj.conditions, observations: obj.observations,
-        sources: obj.sources, reviewer: obj.reviewer, status: "draft" };
-    } else {
-      // The experimental expanded v1 format has every v2 field except observations.
-      const keys = Object.keys(createDraft()).filter((key) => key !== "observations");
-      if (Object.keys(obj).length !== keys.length || keys.some((key) => !Object.hasOwn(obj, key))) return invalid();
-      obj = { ...obj, version: 2, observations: "" };
-    }
+  if (obj.status !== "draft" && obj.status !== "reviewed") return invalid();
+  if (obj.version === 1 && hasExactFields(obj, mainV1Keys)) {
+    if (
+      obj.status === "reviewed" &&
+      (!(obj.task as string).trim() || !(obj.reviewer as string).trim())
+    )
+      return invalid();
+    // Main v1 lacks the fields needed for a v2 review.
+    obj = { ...createDraft(), ...obj, version: 2, status: "draft" };
+  } else if (obj.version === 1 && hasExactFields(obj, expandedV1Keys)) {
+    obj = { ...obj, version: 2, observations: "" };
+  } else if (obj.version !== 2 || !hasExactFields(obj, v2Keys)) {
+    return invalid();
   }
-  const keys = Object.keys(createDraft());
   if (
-    Object.keys(obj).length !== keys.length ||
-    keys.some((key) => !Object.hasOwn(obj, key))
-  )
-    return invalid();
-  if (
-    obj.version !== 2 ||
-    keys
-      .filter((key) => key !== "version")
-      .some((key) => typeof obj[key] !== "string")
-  )
-    return invalid();
-  if (
-    !["draft", "reviewed"].includes(obj.status as string) ||
     !["not-recorded", "needs-practice", "completed"].includes(
       obj.practiceResult as string,
     )
@@ -133,6 +133,9 @@ export function parseDraft(input: string): WorkshopDraft {
     ].some((key) => !(obj[key] as string).trim())
   )
     return invalid();
+  // Migration and JSON escaping can grow an otherwise valid input.
+  if (JSON.stringify(obj).length > maxJsonLength)
+    throw new NormalizedDraftTooLargeError("Workshop draft exceeds 100,000 characters in version 2.");
   return obj as WorkshopDraft;
 }
 export function serializeDraft(draft: WorkshopDraft): string {

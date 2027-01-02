@@ -9,6 +9,15 @@ const en = {
   legendHuman: "Green = human", legendAgent: "Orange = agent", legendCorrupted: "Red = corrupted", legendLevel: "Dashed ring = level 3+ knowledge", corruptedRule: "Knowledge needs more clean cycles to reach each wider level: 1, then 3, then 6. Knowledge that becomes corrupted falls back one level and earns nothing for a cycle until human feedback repairs it.", historyValues: "history values", historyTable: "History data table",
   title: "Knowledge Spiral Lab", intro: "Explore how knowledge moves through the SECI spiral.", illustrative: "These outcomes are illustrative, not measurements of actual business performance or AI behavior.", language: "Language",
   humans: "Humans", agents: "Agents", baRedundancy: "Ba redundancy", baChaos: "Ba creative chaos", baAutonomy: "Ba autonomy", feedbackRate: "Feedback rate", machineTransfer: "Machine transfer", hallucinationRisk: "Hallucination risk",
+  exactLeverLabel: "≈{percent} (exact: {value})",
+  exactLeverValue: "About {percent}, exact value applied: {value}",
+  transferEligible: "Above 60% (0.6): agents may transfer knowledge directly.",
+  transferIneligible: "At or below 60% (0.6): no machine transfer.",
+  contextRisk: "Below 25% (0.25): knowledge may lose context during combination.",
+  noContextRisk: "At or above 25% (0.25): no context loss during combination.",
+  regressionPossible: "Above 70% (0.7): failed conversions may cause regression.",
+  noRegression: "At or below 70% (0.7): no regression on failed conversions.",
+  feedbackRule: "In v4, feedback affects conversion chances even without humans. Repairs require at least one human.",
   seed: "Seed", applySeed: "Apply seed", pause: "Pause", resume: "Resume", reset: "Reset", step: "Step", compare: "Compare", primaryRun: "Primary run", comparisonRun: "Comparison run", comparisonPreset: "Comparison preset", sameSeed: "Both runs use the same seed.",
   score: "Score", cycles: "Cycles", transfers: "Transfers", failures: "Failures", repairs: "Repairs", corrupted: "Corrupted", meanLevel: "Mean level", individual: "Individual", group: "Group", organization: "Organization", interOrganization: "Inter-organization",
   socialization: "Socialization", externalization: "Externalization", combination: "Combination", internalization: "Internalization", tacit: "Tacit", explicit: "Explicit",
@@ -22,6 +31,15 @@ const ja: Record<keyof typeof en, string> = {
   legendHuman: "緑 = 人間", legendAgent: "オレンジ = エージェント", legendCorrupted: "赤 = 破損した知識", legendLevel: "破線の輪 = レベル3以上の知識", corruptedRule: "知識がより広いレベルに届くには、正常な循環が1回、3回、6回と多く必要になります。破損した知識はレベルが1つ下がり、人間のフィードバックで修復されるまで、一周しても何も得られません。", historyValues: "の履歴値", historyTable: "履歴データ表",
   title: "知識スパイラル・ラボ", intro: "SECIスパイラルの中で知識がどのように移動するかを探ります。", illustrative: "このシミュレーションの結果は例示であり、実際の事業成果やAIの振る舞いを測定するものではありません。", language: "言語",
   humans: "人間", agents: "エージェント", baRedundancy: "場の冗長性", baChaos: "場の創造的カオス", baAutonomy: "場の自律性", feedbackRate: "フィードバック率", machineTransfer: "機械間移転", hallucinationRisk: "幻覚のリスク",
+  exactLeverLabel: "約{percent}（設定値：{value}）",
+  exactLeverValue: "約{percent}、実際の設定値は{value}",
+  transferEligible: "60%（0.6）超：機械間移転が起こることがあります。",
+  transferIneligible: "60%（0.6）以下：機械間移転は起こりません。",
+  contextRisk: "25%（0.25）未満：連結化で文脈が失われることがあります。",
+  noContextRisk: "25%（0.25）以上：連結化で文脈は失われません。",
+  regressionPossible: "70%（0.7）超：変換に失敗すると後退することがあります。",
+  noRegression: "70%（0.7）以下：変換に失敗しても後退しません。",
+  feedbackRule: "v4では人間がいなくても、フィードバック率が変換の確率に影響します。修復には人間が1人以上必要です。",
   seed: "シード", applySeed: "シードを適用", pause: "一時停止", resume: "再開", reset: "リセット", step: "1ステップ進む", compare: "比較", primaryRun: "主実行", comparisonRun: "比較実行", comparisonPreset: "比較用プリセット", sameSeed: "両方の実行で同じシードを使います。",
   score: "スコア", cycles: "循環数", transfers: "移転数", failures: "失敗数", repairs: "修復数", corrupted: "破損", meanLevel: "平均レベル", individual: "個人", group: "グループ", organization: "組織", interOrganization: "組織間",
   socialization: "共同化", externalization: "表出化", combination: "連結化", internalization: "内面化", tacit: "暗黙知", explicit: "形式知",
@@ -65,21 +83,45 @@ export function getImportFailureCopy(locale: Locale, failure: ImportFailure): st
 }
 
 export function getEventCopy(locale: Locale, event: SimulationEvent): string {
-  const who = locale === "ja" ? (event.particleKind === "human" ? "人間" : "エージェント") : event.particleKind;
-  const messages = locale === "ja" ? {
-    hallucination: `レベル${event.level}のエージェントが表出化で幻覚を生成しました。`,
-    contextFailure: "共有された意味のない知識の連結で文脈が失われました。",
-    transferRefused: "破損した知識の機械間移転が拒否されました。人間による確認が必要です。",
-    transfer: "機械の暗黙知が組織の境界を越えました。",
-    repair: "人間の判断によるフィードバックが破損した知識を修復しました。",
-    levelUp: `${who}の知識がレベル${event.level}に上がりました。`,
-  } : {
-    hallucination: `An agent at level ${event.level} hallucinated during externalization.`,
-    contextFailure: "Context failure: knowledge was combined without shared meaning.",
-    transferRefused: "Machine transfer refused: corrupted knowledge needs human review.",
-    transfer: "Tacit machine knowledge crossed the organizational boundary.",
-    repair: "Human feedback corrected corrupted knowledge.",
-    levelUp: `${who} knowledge advanced to level ${event.level}.`,
-  };
-  return messages[event.code];
+  const { code, levelBefore: before, levelAfter: after, particleKind } = event;
+  switch (code) {
+    case "hallucination":
+    case "contextFailure": {
+      const fell = after < before;
+      if (locale === "ja") {
+        const incident = code === "hallucination"
+          ? `レベル${before}のエージェントが表出化で幻覚を生成しました。`
+          : `レベル${before}で共通の理解がないまま知識を連結したため、文脈が失われました。`;
+        const consequence = fell
+          ? `破損した知識はレベル${after}に下がりました。`
+          : `破損した知識はレベル${after}のままです。`;
+        return incident + consequence;
+      }
+      const incident = code === "hallucination"
+        ? `An agent at level ${before} hallucinated during externalization.`
+        : `Context failure at level ${before}: knowledge was combined without shared meaning.`;
+      const consequence = fell
+        ? `The corrupted knowledge fell to level ${after}.`
+        : `The corrupted knowledge stayed at level ${after}.`;
+      return `${incident} ${consequence}`;
+    }
+    case "transferRefused":
+      return locale === "ja"
+        ? `レベル${before}の知識が破損しているため、機械間移転が拒否されました。人間による確認が必要です。`
+        : `Machine transfer refused: corrupted knowledge at level ${before} needs human review.`;
+    case "transfer":
+      return locale === "ja"
+        ? `機械の暗黙知が組織の境界を越え、レベル${before}からレベル${after}に上がりました。`
+        : `Tacit machine knowledge crossed the organizational boundary, rising from level ${before} to level ${after}.`;
+    case "repair":
+      return locale === "ja"
+        ? `人間のフィードバックで、レベル${before}の破損した知識が修復されました。`
+        : `Human feedback repaired the corrupted knowledge at level ${before}.`;
+    case "levelUp": {
+      const who = translate(locale, particleKind);
+      return locale === "ja"
+        ? `${who}の知識がレベル${before}からレベル${after}に上がりました。`
+        : `${who} knowledge advanced from level ${before} to level ${after}.`;
+    }
+  }
 }

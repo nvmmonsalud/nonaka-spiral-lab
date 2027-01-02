@@ -41,11 +41,40 @@ describe("workshop artifact", () => {
   });
   it("rejects duplicate keys even when escaped", () => {
     const json = serializeDraft(createDraft());
+    expect(() => parseDraft(json.replace('"task":', '"task":"first","task":'))).toThrow();
     expect(() =>
       parseDraft(
         json.replace('\"task\":', '\"task\": \"first\", \"ta\\u0073k\":'),
       ),
     ).toThrow();
+  });
+  it("counts a single leading BOM toward the input limit and rejects a second", () => {
+    const base = JSON.stringify(createDraft());
+    const draft = { ...createDraft(), task: "あ".repeat(99_999 - base.length) };
+    const input = "\uFEFF" + JSON.stringify(draft);
+    expect(input).toHaveLength(100_000);
+    const value = parseDraft(input);
+    expect(value).toEqual(draft);
+    expect(parseDraft(serializeDraft(value))).toEqual(value);
+    expect(() => parseDraft("\uFEFF" + JSON.stringify({ ...draft, task: draft.task + "あ" }))).toThrow();
+    expect(() => parseDraft("\uFEFF\uFEFF" + base)).toThrow();
+  });
+  it.each([99_999, 100_000, 100_001])("checks %i normalized units even when v2 grows on escaping", (size) => {
+    // A lone UTF-16 surrogate in saved text takes six units in JSON.stringify.
+    const draft = { ...createDraft(), task: "\ud800" };
+    draft.task += "x".repeat(size - JSON.stringify(draft).length);
+    const json = JSON.stringify(draft);
+    const input = json.replace("\\ud800", "\ud800");
+    expect(input).toHaveLength(size - 5);
+    if (size > 100_000) {
+      expect(() => parseDraft(input)).toThrow();
+      expect(() => serializeDraft(draft)).toThrow();
+    } else {
+      const value = parseDraft(input);
+      expect(value).toEqual(draft);
+      expect(serializeDraft(value)).toBe(json);
+      expect(parseDraft(serializeDraft(value))).toEqual(value);
+    }
   });
   it("requires complete review and real dates", () => {
     expect(() =>

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { WorkshopSessionProvider } from "@/components/WorkshopSession";
 import { SHARE_IMAGE, SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
@@ -33,7 +34,9 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <WorkshopSessionProvider>{children}</WorkshopSessionProvider>
+      </body>
     </html>
   );
 }

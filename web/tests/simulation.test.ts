@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_PARAMS } from "../src/lib/sim-config";
 import { createSimulation, getSimulationSample, stepSimulation } from "../src/lib/simulation";
+import * as engine from "../src/lib/spiral-engine";
 
 describe("deterministic simulation", () => {
   it("replays the same seed independently and across batch boundaries", () => {
@@ -8,6 +9,57 @@ describe("deterministic simulation", () => {
     expect(stepSimulation(initial, 100)).toEqual(stepSimulation(stepSimulation(initial, 20), 80));
     expect(stepSimulation(initial, 100)).toEqual(stepSimulation(createSimulation(DEFAULT_PARAMS, 42), 100));
     expect(createSimulation(DEFAULT_PARAMS, 43).particles).not.toEqual(initial.particles);
+  });
+
+  it("records particle 6's level-4 hallucination and level-3 result at seed 42, tick 3992", () => {
+    const before = stepSimulation(createSimulation(DEFAULT_PARAMS, 42), 3991);
+    const after = stepSimulation(before);
+    expect(before.particles[6]).toMatchObject({ id: 6, level: 4, quad: "E", corrupted: false });
+    expect(after.particles[6]).toMatchObject({ level: 3, corrupted: true, progress: 0, lastTick: 3992, lastResult: "stall" });
+    expect(after).toMatchObject({ rngState: 4275569235, score: 2430, cycles: 57, transfers: 28, failures: 2, repairs: 1 });
+    expect(after.history).toEqual(before.history);
+    expect(after.events.slice(before.events.length)).toEqual([{
+      id: 22, tick: 3992, particleId: 6, particleKind: "agent", result: "stall",
+      code: "hallucination", kind: "bad", levelBefore: 4, levelAfter: 3, level: 3,
+      msg: "False externalization: an agent at level 4 produced hallucinated knowledge.",
+    }]);
+  });
+
+  it("keeps a repair separate from a same-tick promotion while retaining the post-step level", () => {
+    const before = stepSimulation(createSimulation({ ...DEFAULT_PARAMS, baRedundancy: 0.1 }, 42), 1303);
+    const after = stepSimulation(before);
+    expect(before.particles[6]).toMatchObject({ level: 1, quad: "I", corrupted: true });
+    expect(after.particles[6]).toMatchObject({ level: 2, quad: "S", corrupted: false, lastResult: "ok" });
+    expect(after.repairs).toBe(before.repairs + 1);
+    expect(after.events.slice(before.events.length)).toMatchObject([
+      { id: 23, tick: 1304, particleId: 6, code: "repair", levelBefore: 1, levelAfter: 1, level: 2 },
+      { id: 24, tick: 1304, particleId: 6, code: "levelUp", levelBefore: 1, levelAfter: 2, level: 2 },
+    ]);
+  });
+
+  it.each([
+    { tick: 1304, baRedundancy: 0.1, msg: "Unrelated diagnostic" },
+    { tick: 2614, baRedundancy: DEFAULT_PARAMS.baRedundancy, msg: "Feedback loop: misleading prefix" },
+  ])("does not reclassify events or recount repairs when diagnostics change at tick $tick", ({ tick, baRedundancy, msg }) => {
+    const before = stepSimulation(createSimulation({ ...DEFAULT_PARAMS, baRedundancy }, 42), tick - 1);
+    const reference = stepSimulation(before);
+    const emitted = reference.events.slice(before.events.length);
+    expect(emitted.length).toBeGreaterThan(0);
+    // Run the real conversion, changing only the prose on its way to the log.
+    const stepParticle = engine.stepParticle;
+    const spy = vi.spyOn(engine, "stepParticle").mockImplementation((...args) => {
+      const outcome = stepParticle(...args);
+      for (const event of outcome?.events ?? []) event.msg = msg;
+      return outcome;
+    });
+    try {
+      const reworded = stepSimulation(before);
+      expect(reworded.repairs).toBe(reference.repairs);
+      expect(reworded.failures).toBe(reference.failures);
+      expect(reworded.events.slice(before.events.length)).toEqual(emitted.map(event => ({ ...event, msg })));
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("does not mutate input and can resume after JSON serialization", () => {

@@ -30,7 +30,10 @@ export interface Particle {
 }
 
 export interface SimEvent {
-  msg: string;
+  code: "hallucination" | "contextFailure" | "transferRefused" | "transfer" | "repair" | "levelUp";
+  levelBefore: number;
+  levelAfter: number;
+  msg: string; // Compatibility diagnostic, not the source of the code or localized copy.
   kind: EventKind;
 }
 
@@ -139,6 +142,7 @@ export function convertParticle(pt: Particle, p: SimParams, rng: Rng = Math.rand
     corrupt(pt);
     out.result = "stall";
     out.events.push({
+      code: "hallucination", levelBefore: level, levelAfter: pt.level,
       msg:
         level >= 3
           ? `False externalization: an agent at level ${level} produced hallucinated knowledge.`
@@ -150,9 +154,11 @@ export function convertParticle(pt: Particle, p: SimParams, rng: Rng = Math.rand
 
   // Green-milk style context failure when ba redundancy is very low
   if (pt.quad === "C" && p.baRedundancy < 0.25 && rng() < 0.35) {
+    const levelBefore = pt.level;
     corrupt(pt);
     out.result = "stall";
     out.events.push({
+      code: "contextFailure", levelBefore, levelAfter: pt.level,
       msg: "Context failure: combined knowledge without shared meaning (green milk).",
       kind: "bad",
     });
@@ -182,15 +188,18 @@ export function convertParticle(pt: Particle, p: SimParams, rng: Rng = Math.rand
     if (pt.corrupted) {
       out.result = "stall";
       out.events.push({
+        code: "transferRefused", levelBefore: pt.level, levelAfter: pt.level,
         msg: "Machine transfer refused: corrupted agent knowledge needs human review before it can propagate.",
         kind: "warn",
       });
       return out;
     }
+    const levelBefore = pt.level;
     const escalated = advance(pt, out);
     out.transfers += 1;
     if (escalated && pt.level === MAX_LEVEL) {
       out.events.push({
+        code: "transfer", levelBefore, levelAfter: pt.level,
         msg: "Machine transfer: tacit machine knowledge crossed the organizational boundary.",
         kind: "ok",
       });
@@ -205,14 +214,21 @@ export function convertParticle(pt: Particle, p: SimParams, rng: Rng = Math.rand
   if (pt.corrupted && p.humans > 0 && rng() < p.feedbackRate) {
     // Feedback loop repairs corrupted knowledge (the NotCo pattern)
     pt.corrupted = false;
-    out.events.push({ msg: "Feedback loop: a human judgment corrected corrupted knowledge.", kind: "ok" });
+    out.events.push({
+      code: "repair", levelBefore: pt.level, levelAfter: pt.level,
+      msg: "Feedback loop: a human judgment corrected corrupted knowledge.", kind: "ok",
+    });
   }
   if (next === "S" && !pt.corrupted) {
     // Full cycle complete: one step toward the next ontological level
+    const levelBefore = pt.level;
     const escalated = advance(pt, out);
     out.cycles += 1;
     if (escalated) {
-      out.events.push({ msg: `Knowledge escalated to level ${pt.level} (${pt.kind}).`, kind: "info" });
+      out.events.push({
+        code: "levelUp", levelBefore, levelAfter: pt.level,
+        msg: `Knowledge escalated to level ${pt.level} (${pt.kind}).`, kind: "info",
+      });
     }
   }
   return out;
